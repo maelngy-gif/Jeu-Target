@@ -1,0 +1,16 @@
+{
+  "name": "targets",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/regles.test.js",
+    "emulateur": "firebase emulators:start --only database --project demo-targets",
+    "bundle": "esbuild outils/firebase-entree.js --bundle --format=esm --minify --outfile=docs/js/firebase.js"
+  },
+  "devDependencies": {
+    "@fontsource/courier-prime": "^6.0.0",
+    "@fontsource/nunito-sans": "^6.0.0",
+    "esbuild": "^0.28.2",
+    "firebase": "^13.5.1"
+  }
+}

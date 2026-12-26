@@ -1,0 +1,20 @@
+{
+  "rules": {
+    "parties": {
+      "$code": {
+        ".read": "$code.matches(/^[A-HJ-NP-Z2-9]{5}$/)",
+        ".write": "$code.matches(/^[A-HJ-NP-Z2-9]{5}$/) && newData.exists() && (!data.exists() || newData.child('creeLe').val() === data.child('creeLe').val())",
+        ".validate": "newData.child('creeLe').isNumber() && newData.child('phase').isString() && newData.child('salles').hasChildren(['A', 'B'])"
+      }
+    },
+    "presence": {
+      "$code": {
+        ".read": "$code.matches(/^[A-HJ-NP-Z2-9]{5}$/)",
+        "$salle": {
+          ".write": "$code.matches(/^[A-HJ-NP-Z2-9]{5}$/) && $salle.matches(/^[AB]$/)",
+          ".validate": "newData.isBoolean()"
+        }
+      }
+    }
+  }
+}
