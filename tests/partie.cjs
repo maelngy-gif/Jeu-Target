@@ -3,13 +3,16 @@
 const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const URL_ = 'http://localhost:8080/', reel = process.argv.includes('--reel'), CAP = process.env.CAPTURES;
+const URL_ = process.env.ADRESSE || 'http://localhost:8080/', reel = process.argv.includes('--reel'), CAP = process.env.CAPTURES;
 const JEU = [['Léa', 'Diplomate', null, 'A'], ['Tom', 'Tueur à gages', null, 'B'], ['Inès', 'Hacker', 'Verte', 'A'], ['Hugo', 'Hacker', 'Violette', 'A'],
   ['Zoé', 'Gros bras', 'Verte', 'B'], ['Max', 'Gros bras', 'Violette', 'B'], ['Eva', 'Vétéran', 'Verte', 'B'], ['Noé', 'Vétéran', 'Violette', 'A']];
 let nav; const erreurs = [];
 async function tel(nom) {
   const ctx = await nav.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
   if (!reel) await ctx.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(__dirname + '/../docs/js/config.js', 'utf8').replace('[30, 40, 50]', '[4, 4, 4]') }));
+  // En ligne : reste sur l'adresse principale de la base (le serveur secondaire proposé par Firebase peut être filtré).
+  if (process.env.ADRESSE) await ctx.addInitScript(() => { const W = WebSocket; window.WebSocket = class extends W { constructor(u, p) { super(u.replace(/^wss:\/\/s-[^/]*/, 'wss://jeu-targets-default-rtdb.europe-west1.firebasedatabase.app'), p); } }; });
+  if (process.env.ADRESSE) await ctx.route(/^https:\/\/s-[^/]*firebasedatabase/, (r) => r.continue({ url: r.request().url().replace(/^https:\/\/s-[^/]*/, 'https://jeu-targets-default-rtdb.europe-west1.firebasedatabase.app') }));
   const p = await ctx.newPage();
   p.on('pageerror', (e) => erreurs.push(nom + ' ' + e.message));
   await p.goto(URL_);
