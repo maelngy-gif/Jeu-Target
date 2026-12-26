@@ -189,17 +189,18 @@ function dessiner() {
 /** Compare l'ancien et le nouvel état : sons et transitions. Les actions silencieuses n'ont volontairement aucun effet. */
 function reagir(avant, e) {
   if (!avant?.salles || !e?.salles || !place || e.salles[place.salle].tel !== tel) return;
+  fx.preparerNoms(R.listeJoueurs(e).map((j) => j.nom));
   const S = place.salle, a0 = avant.salles[S], a1 = e.salles[S];
   if (avant.phase !== e.phase) {
     if (e.phase === 'manche') {
       const m = R.dureeManche(e, e.manche);
-      fx.son('debut'); fx.dire(`Manche ${e.manche}`, 0.5);
+      fx.son('debut'); fx.dire([`manche${e.manche}`], 0.5);
       fx.eclat(`<h2><small>Manche</small>${e.manche}</h2><p>${m >= 60 ? `${m / 60} minute${m > 60 ? 's' : ''}` : `${m} secondes`}</p>`, 'manche', 2);
     } else if (e.phase === 'echange') {
-      fx.son('fin'); fx.dire(`Fin de la manche. Le chef a ${REGLES.echange.duree} secondes pour choisir qui part.`, 1.2);
+      fx.son('fin'); fx.dire(['finManche'], 1.2);
       fx.eclat('<h2>Temps écoulé</h2>', 'temps', 1.7);
-    } else if (e.phase === 'deplacement') { fx.son('passage'); fx.son('decompte', 0.55); fx.dire(`${nomBrut(e.echanges['m' + e.manche].A)} part en salle B. ${nomBrut(e.echanges['m' + e.manche].B)} part en salle A.`, 0.9); }
-    else if (e.phase === 'designation') { fx.son('suspense'); fx.dire('Égalité ! Le Tueur à gages doit désigner le Diplomate.', 0.6); fx.eclat('<h2>Égalité</h2>', 'temps', 1.7); }
+    } else if (e.phase === 'deplacement') { fx.son('passage'); fx.son('decompte', 0.55); const x = e.echanges['m' + e.manche]; fx.dire([...(x.tires ? ['sort'] : []), { avant: 'versB', nom: nomBrut(x.A), sinon: 'ecran' }, { avant: 'versA', nom: nomBrut(x.B), sinon: 'ecran' }], 0.9); }
+    else if (e.phase === 'designation') { fx.son('suspense'); fx.dire(['egalite'], 0.6); fx.eclat('<h2>Égalité</h2>', 'temps', 1.7); }
     else if (e.phase === 'verdict') fx.eclatVerdict(e.verdict.gagnant, EQUIPES[e.verdict.gagnant].nom);
   } else {
     if (R.joueursDe(e, S).length > R.joueursDe(avant, S).length) fx.son('inscrit');
@@ -209,12 +210,12 @@ function reagir(avant, e) {
     const { carte, id, cibles = [] } = a1.action;
     // Même son et même phrase pour toutes les cartes : à l'oreille, rien ne trahit le rôle.
     fx.son('annonce');
-    fx.dire(`${nomBrut(id)} lance une action${carte === 'destitution' ? '' : ' sur ' + cibles.map(nomBrut).join(' et ')}.`, 0.5);
+    fx.dire(['action', { avant: 'par', nom: nomBrut(id), sinon: 'ecran' }, ...(carte === 'destitution' ? [] : cibles.map((c, i) => ({ avant: i ? 'et' : 'cible', nom: nomBrut(c), sinon: 'ecran' })))], 0.5);
   }
   if (a0.action && !a1.action && a1.bilan) {
     const { bloqueur, carte, id } = a1.bilan;
-    if (bloqueur) { fx.son('bloque'); fx.dire(`Bloqué par ${nomBrut(bloqueur)}`, 0.5); fx.eclat(`${imageCarte('blocage')}<h2>Bloqué !</h2>`, 'tampon', 1.6); }
-    else if (carte === 'destitution') { fx.son('chef'); fx.dire(`${nomBrut(id)} devient chef`, 0.4); fx.eclat(`${imageCarte('destitution')}<h2>Nouveau chef</h2>`, 'tampon', 1.6); }
+    if (bloqueur) { fx.son('bloque'); fx.dire([{ avant: 'bloqueePar', nom: nomBrut(bloqueur), sinon: 'bloquee' }], 0.5); fx.eclat(`${imageCarte('blocage')}<h2>Bloqué !</h2>`, 'tampon', 1.6); }
+    else if (carte === 'destitution') { fx.son('chef'); fx.dire([{ avant: 'chef', nom: nomBrut(id), sinon: 'chefDesigne' }], 0.4); fx.eclat(`${imageCarte('destitution')}<h2>Nouveau chef</h2>`, 'tampon', 1.6); }
     else fx.son('valide');
   } else if (a1.chef && a0.chef !== a1.chef && avant.phase === e.phase) fx.son('chef');
 }
@@ -306,7 +307,7 @@ function dessinerAnnonce() {
 // ---------- Fenêtres (inscription, choix, confirmations) ----------
 function ouvrir(c) {
   fx.cacherEclat();
-  if (c.type === 'profil' && (calque?.id !== c.id || !['profil', 'jouer'].includes(calque.type))) { fx.son('profil'); fx.dire(`Profil de ${nomBrut(c.id)}`, 0.45); }
+  if (c.type === 'profil' && (calque?.id !== c.id || !['profil', 'jouer'].includes(calque.type))) { fx.son('profil'); fx.dire([{ avant: 'profil', nom: nomBrut(c.id), sinon: 'profilOuvert' }], 0.45); }
   activite = Date.now(); calque = { ...c, phase: place && etat ? etat.phase : null }; dessinerCalque(); }
 function fermer() { calque = null; $('calque').hidden = true; $('calque').innerHTML = ''; dernierCalque = ''; memeVue = ''; }
 let dernierCalque = '', memeVue = '';

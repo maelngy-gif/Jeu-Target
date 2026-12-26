@@ -1,5 +1,7 @@
 // Sons, voix et transitions plein écran. Rien ici ne touche à la partie.
 import * as musique from './musique.js';
+import * as voix from './voix.js';
+export { preparerNoms } from './voix.js';
 export { ambiance, ambiancePour } from './musique.js';
 
 const NOMS = ['appui', 'refus', 'inscrit', 'profil', 'chef', 'debut', 'fin', 'tic', 'decompte', 'annonce', 'information', 'hack', 'showus',
@@ -22,6 +24,7 @@ function reveiller() {
     sortie.threshold.value = -5; sortie.knee.value = 4; sortie.ratio.value = 12; sortie.attack.value = 0.002; sortie.release.value = 0.15;
     sortie.connect(ctx.destination);
     musique.preparer(ctx, sortie, mode === 0);
+    voix.preparer(ctx, sortie);
     for (const n of NOMS) fetch(`sons/${n}.mp3`).then((r) => r.arrayBuffer())
       .then((b) => new Promise((ok, non) => ctx.decodeAudioData(b, ok, non))).then((t) => { tampons[n] = t; }).catch(() => {});
     if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }
@@ -42,7 +45,7 @@ export function basculerSon() {
   mode = (mode + 1) % 3;
   try { localStorage.setItem('targets.son', mode); localStorage.removeItem('targets.muet'); } catch { /* navigation privée */ }
   musique.activer(mode === 0);
-  if (mode === 2) window.speechSynthesis?.cancel();
+  if (mode === 2) { window.speechSynthesis?.cancel(); voix.taire(); }
   return ['Musique et sons activés', 'Musique coupée, les sons restent', 'Tout est coupé'][mode];
 }
 
@@ -62,18 +65,22 @@ function voixFrancaise() {
 }
 
 let attente;
-// SECRET : ne jamais prononcer ici un rôle, une équipe ni le nom d'une carte jouée (HACK trahirait le Hacker).
-export function dire(texte, apres = 0) {
+/** Fait parler l'opératrice (morceaux : voir voix.js). Sans enregistrements, la voix du téléphone prend le relais. */
+export function dire(morceaux, apres = 0) {
+  const texte = voix.enTexte(morceaux);
   document.dispatchEvent(new CustomEvent('targets:voix', { detail: texte }));
-  if (mode === 2 || !('speechSynthesis' in window)) return;
+  if (mode === 2 || !ctx) return;
   clearTimeout(attente);
-  attente = setTimeout(() => {
+  attente = setTimeout(async () => {
+    if (mode === 2) return;
+    if (voix.estPrete()) { const d = await voix.parler(morceaux); if (d) musique.baisser(d + 0.2); return; }
+    if (!('speechSynthesis' in window)) return;
     musique.baisser(1 + texte.length * 0.075);
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(texte);
     u.lang = 'fr-FR'; u.rate = 0.95;
-    const voix = voixFrancaise();
-    if (voix) u.voice = voix;
+    const v = voixFrancaise();
+    if (v) u.voice = v;
     speechSynthesis.speak(u);
   }, apres * 1000);
 }
@@ -98,10 +105,10 @@ const confettis = () => Array.from({ length: 42 }, (_, i) => {
 
 /** Roulement de tambour, puis la couleur gagnante envahit l'écran. */
 export function eclatVerdict(gagnant, nom) {
-  son('roulement'); dire('Et le vainqueur est');
+  son('roulement'); dire(['verdict']);
   eclat('<div class="duel"><i class="vert"></i><i class="violet"></i></div><h2>Verdict</h2>', 'suspens', 2.6);
   suite = setTimeout(() => {
-    son('debut'); son('victoire', 0.25); son('foule', 0.5); dire(`L'équipe ${nom} gagne !`, 0.5);
+    son('debut'); son('victoire', 0.25); son('foule', 0.5); dire([gagnant], 0.5);
     eclat(`<div class="vague ${gagnant}"></div><i class="blason ${gagnant}"></i><h2>L'équipe<br>${nom}<br>gagne</h2>${confettis()}`, 'gagne', 4);
   }, 2450);
 }

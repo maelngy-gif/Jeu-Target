@@ -91,7 +91,7 @@ const SCENARIOS = {
     await echange(t, 1, 'Hugo', 'Tom'); await echange(t, 2, 'Tom', 'Hugo'); await echange(t, 3, 'Hugo', 'Tom');
     await A.voir('désigne le Diplomate'); await B.voir('En attente de la salle A'); assert.equal(await B.b('Léa').count(), 0); await A.waitForTimeout(2200); await A.cap('designation');
     await A.b('Léa').click(); await A.b('Désigner').click();
-    for (const p of [A, B]) await p.voir("L'équipe Violette gagne"); await B.waitForTimeout(3000); assert.ok(B.effets.includes("L'équipe Violette gagne !") && B.effets.includes('victoire')); await B.cap('victoire'); await B.waitForTimeout(4000); await B.cap('verdict-violet');
+    for (const p of [A, B]) await p.voir("L'équipe Violette gagne"); await B.waitForTimeout(3000); assert.ok(B.effets.includes("L'équipe violette… gagne.") && B.effets.includes('victoire')); await B.cap('victoire'); await B.waitForTimeout(4000); await B.cap('verdict-violet');
   },
   async tueurAilleurs() { // égalité, Tueur à gages dans l'autre salle
     const t = await ouvrirPartie(), { A, B } = t; await remplir(t, 8); await lancer(t, 'Inès', 'Zoé');
@@ -145,7 +145,7 @@ const SCENARIOS = {
       await profil(A, 'Ana'); await A.waitForTimeout(700); await A.cap('profil'); await utiliser(A, 'Information', ['Dan']);
       await A.b('Bloquer').waitFor(); await A.waitForTimeout(600); await A.cap('annonce'); await A.reload(); // rechargement pendant l'annonce
       await fini(A); await A.voir('Résultat dans le profil de Ana'); await profil(A, 'Ana'); await secret(A, /^neutre$/i);
-      assert.ok(A.effets.includes('Profil de Ana') && A.effets.includes('Ana lance une action sur Dan.'));
+      assert.ok(A.effets.includes('Profil de… Ana.') && A.effets.includes('Action en cours. Lancée par… Ana. Cible… Dan.'));
       await profil(A, 'Ana'); A.effets.length = 0; await utiliser(A, 'Interférence', ['Tom']); assert.deepEqual([...new Set(A.effets)], ['appui'], 'INTERFÉRENCE doit rester silencieuse'); await secret(A, /violette/i, 'Tom'); assert.equal(await A.locator('#annonce').isVisible(), false);
       await profil(A, 'Eva'); await utiliser(A, 'Destitution'); await fini(A); await A.voir('Eva est chef');
       await profil(A, 'Ike'); A.effets.length = 0; await utiliser(A, 'Statistique'); assert.deepEqual([...new Set(A.effets)].filter((x) => !['tic', 'presse'].includes(x)), ['appui'], 'STATISTIQUE doit rester silencieuse'); await secret(A, /6 verts · 2 violets/i);
