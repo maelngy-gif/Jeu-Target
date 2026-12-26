@@ -14,6 +14,8 @@ const alea = () => [...crypto.getRandomValues(new Uint8Array(8))].map((n) => n.t
 const tel = memoire.lire('tel') || alea();
 memoire.ecrire('tel', tel);
 
+// Lien « …/?nouvelle » : sort de la partie en mémoire et revient à l'accueil.
+if (new URLSearchParams(location.search).has('nouvelle')) { memoire.ecrire('place', null); history.replaceState(null, '', location.pathname); }
 let place = memoire.lire('place'); // { code, salle } : permet de reprendre après un rechargement
 let etat, pres = {}, arrets = [], calque = null, occupe = false;
 
@@ -173,7 +175,8 @@ function dessiner() {
   else if (etat === undefined) html = `<p class="attente">Reprise de la partie…</p>${btn('sortir', "Retour à l'accueil", 'discret')}`;
   else if (etat === null) html = `<p class="attente">Cette partie n'existe plus.</p>${btn('sortir', "Retour à l'accueil", 'fort')}`;
   else if (etat.salles[place.salle].tel !== tel) html = `<p class="attente">Un autre téléphone gère maintenant la salle ${place.salle}.</p>${btn('sortir', "Retour à l'accueil", 'fort')}`;
-  else html = tete() + ECRANS[etat.phase]();
+  else html = tete() + ECRANS[etat.phase]()
+    + (etat.phase === 'verdict' || (etat.phase === 'inscription' && !etat.salles[place.salle].pret) ? '' : btn('quitter', 'Quitter la partie', 'discret'));
   if (html !== dernier) {
     const cle = !place ? 'accueil' : etat?.phase ? `${etat.phase}${etat.manche}${!!etat.salles[place.salle].choix}${!!etat.salles[place.salle].pret}` : 'attente';
     $('ecran').innerHTML = html; dernier = html;

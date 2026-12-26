@@ -100,6 +100,14 @@ const SCENARIOS = {
     await B.b('Inès').click(); await B.b('Désigner').click();
     for (const p of [A, B]) await p.voir("L'équipe Verte gagne");
   },
+  async quitter() {
+    const t = await ouvrirPartie(true, [60, 4, 4]), { A, B } = t; await remplir(t, 6); await lancer(t, 'Inès', 'Zoé');
+    await A.b('Quitter la partie').click(); await A.b('Annuler').click(); await A.voir('Manche 1 / 3');
+    await A.waitForTimeout(700); await A.cap('quitter');
+    await A.b('Quitter la partie').click(); await A.b('Quitter').click(); await A.b('Lancer une nouvelle partie').waitFor(); await A.reload(); await A.b('Lancer une nouvelle partie').waitFor();
+    await B.goto(URL_ + '?nouvelle'); await B.b('Lancer une nouvelle partie').waitFor(); assert.ok(!B.url().includes('nouvelle'));
+    await B.b('Lancer une nouvelle partie').click(); await B.locator('.code.grand').waitFor(); await B.reload(); await B.locator('.code.grand').waitFor();
+  },
   async tempsEcoule() {
     const t = await ouvrirPartie(true, [4, 4, 4], 5), { A, B } = t; await remplir(t, 8); await lancer(t, 'Inès', 'Zoé');
     await echange(t, 1, 'Hugo', 'Tom'); await echange(t, 2, 'Tom', 'Hugo'); await echange(t, 3, 'Hugo', 'Tom');
