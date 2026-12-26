@@ -1,12 +1,13 @@
 # TARGETS : le maître du jeu
 
 Version 2 : connexion des deux téléphones, inscription, chronomètre, profils, cartes actions, blocage, échanges, verdict.
-À venir : sons et animations.
+Interface animée, bruitages et voix.
 
 - `docs/` : l'application (c'est ce dossier qui est mis en ligne)
 - `docs/js/config.js` : **toutes les règles réglables** (durées, rôles, cartes, limites)
 - `docs/js/firebase-config.js` : l'adresse de votre base Firebase
 - `docs/img/cartes/` : les cartes actions
+- `docs/js/effets.js`, `docs/sons/` : sons, voix et transitions (liste des bruitages dans `outils/sons.json`, générés avec earshot, libres de droits)
 - `database.rules.json` : les règles de sécurité à coller dans Firebase
 
 ## 1. Créer la base Firebase

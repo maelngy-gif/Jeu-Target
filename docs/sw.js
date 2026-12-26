@@ -1,8 +1,9 @@
 // Réseau d'abord (toujours la dernière version), copie locale en secours.
-const CACHE = 'targets-2';
-const FICHIERS = ['./', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/sync.js', 'js/regles.js', 'js/config.js', 'js/actions.js',
+const CACHE = 'targets-3';
+const FICHIERS = ['./', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/sync.js', 'js/regles.js', 'js/config.js', 'js/actions.js', 'js/effets.js',
   'js/firebase.js', 'js/firebase-config.js', 'img/antenne.svg', 'img/dragon.svg', 'img/icone-192.png',
   ...['neutre', 'information', 'interference', 'hack', 'showus', 'destitution', 'blocage', 'statistique'].map((c) => `img/cartes/${c}.svg`),
+  ...['appui', 'refus', 'inscrit', 'profil', 'chef', 'debut', 'fin', 'tic', 'decompte', 'annonce', 'information', 'hack', 'showus', 'destitution', 'bloque', 'passage', 'valide', 'suspense', 'roulement', 'victoire', 'foule'].map((s) => `sons/${s}.mp3`),
   'fonts/courier-prime-latin-700-normal.woff2', 'fonts/nunito-sans-latin-400-normal.woff2', 'fonts/nunito-sans-latin-700-normal.woff2'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys()

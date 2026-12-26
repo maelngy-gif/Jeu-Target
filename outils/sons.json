@@ -1,0 +1,23 @@
+{"sounds":[
+{"name":"appui","want":"a soft tick","sound":"tick/key"},
+{"name":"refus","want":"an error","sound":"error/knock"},
+{"name":"inscrit","want":"a rubber stamp pressed onto paper","sound":"stamp/press"},
+{"name":"profil","want":"a key turned in a door lock","sound":"lock/key"},
+{"name":"chef","want":"a snare drum rimshot","sound":"rim/shot"},
+{"name":"debut","want":"a wide low impact","sound":"boom/wide"},
+{"name":"fin","want":"a boxing bell alarm","sound":"timer/done"},
+{"name":"tic","want":"one tick of a mechanical clock","sound":"clock/tick"},
+{"name":"decompte","want":"a deep floor tom hit","sound":"tom/floor"},
+{"name":"annonce","want":"air sucked in backwards then a heavy hit","sound":"impact/suck"},
+{"name":"information","want":"a camera shutter"},
+{"name":"hack","want":"a digital glitch burst","sound":"glitch/burst"},
+{"name":"showus","want":"a gun reloaded","sound":"gun/reload"},
+{"name":"destitution","want":"a coin dropped on a wooden table","sound":"coin/drop"},
+{"name":"bloque","want":"a wooden door slammed hard","sound":"impact/slam"},
+{"name":"passage","want":"a deep low whoosh","sound":"whoosh/deep"},
+{"name":"valide","want":"a metal latch snapped shut","sound":"lock/latch"},
+{"name":"suspense","want":"a heart beating up close","sound":"heart/beat"},
+{"name":"roulement","want":"a snare drum roll, 2 seconds"},
+{"name":"victoire","want":"a rising fanfare","sound":"win/fanfare"},
+{"name":"foule","want":"a crowd cheering and whooping","sound":"crowd/cheer"}
+]}

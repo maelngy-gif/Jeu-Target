@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>TARGETS</title>
 <meta name="description" content="Le maître du jeu de TARGETS">
-<meta name="theme-color" content="#262627">
+<meta name="theme-color" content="#1B1E23">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link rel="manifest" href="manifest.webmanifest">
@@ -14,10 +14,12 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<div id="decor" aria-hidden="true"><i class="lueur v"></i><i class="lueur m"></i><i class="ombre v"></i><i class="ombre m"></i><i class="radar"></i></div>
 <div id="reseau" role="status" hidden>Réseau coupé : reconnexion…</div>
 <main id="ecran"><p class="attente">Chargement…</p></main>
 <div id="calque" role="dialog" aria-modal="true" hidden></div>
 <div id="annonce" role="dialog" aria-modal="true" hidden></div>
+<div id="eclat" aria-hidden="true" hidden></div>
 <div id="message" role="alert" hidden></div>
 <script type="module" src="js/app.js"></script>
 </body>
