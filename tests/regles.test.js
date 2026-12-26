@@ -82,6 +82,32 @@ test('échange : chef protégé, Diplomate et dernier arrivé autorisés, chef r
   tour(e, 'h1', 'd'); // ancien chef et Diplomate tout juste arrivé
   assert.equal(e.joueurs.h1.salle, 'B'); assert.equal(e.joueurs.d.salle, 'A'); assert.equal(e.manche, 3);
 });
+test('chef trop lent : tirage au sort à 60 s, jamais le chef, et le choix validé est respecté', () => {
+  const vus = new Set();
+  for (let i = 0; i < 60; i++) {
+    const e = partie(); lancer(e, 'h1', 'g1');
+    const debut = e.fin; R.finirManche(e, { manche: 1, maintenant: debut }); assert.equal(e.fin, debut + 60000);
+    if (i % 2) R.choisirEchange(e, { id: 't', salle: 'B', maintenant: debut + 59999 });
+    R.finirEchange(e, { manche: 1, maintenant: debut + 59999 }); assert.equal(e.phase, 'echange');
+    assert.throws(() => R.choisirEchange(e, { id: 'd', salle: 'A', maintenant: debut + 60000 }), /Temps écoulé/);
+    R.finirEchange(e, { manche: 1, maintenant: debut + 60000, hasard: () => i / 60 });
+    assert.equal(e.phase, 'deplacement'); assert.equal(e.fin, undefined);
+    const { A: a, B: b, tires } = e.echanges.m1; vus.add(a).add(b);
+    assert.ok(a !== 'h1' && b !== 'g1', 'chef tiré'); assert.equal(e.joueurs[a].salle, 'B');
+    if (i % 2) assert.equal(b, 't');
+    assert.deepEqual(tires, i % 2 ? { A: true } : { A: true, B: true });
+    const avant = JSON.stringify(e); R.finirEchange(e, { manche: 1, maintenant: debut + 60001 }); assert.equal(JSON.stringify(e), avant);
+  }
+  assert.deepEqual([...vus].sort(), ['d', 'g2', 'h2', 't']);
+});
+test('chef destitué : il redevient échangeable, le Vétéran ne l\'est plus', () => {
+  const e = partie([...SIX, ['v1', 'veteran', 'vert', 'B'], ['v2', 'veteran', 'violet', 'A']]); lancer(e, 'h1', 'g1');
+  A.jouer(e, { id: 'v2', carte: 'destitution', cibles: [], salle: 'A', cle: 'k', maintenant: T });
+  const f = e.salles.A.action.fin; A.resoudre(e, { cle: e.salles.A.action.cle, salle: 'A', maintenant: f }); assert.equal(e.salles.A.chef, 'v2');
+  R.finirManche(e, { manche: 1, maintenant: e.fin });
+  const ids = R.echangeables(e, 'A').map((j) => j.id); assert.ok(ids.includes('h1') && !ids.includes('v2'));
+  assert.throws(() => R.choisirEchange(e, { id: 'v2', salle: 'A' }), /chef/);
+});
 test('verdict par majorité après le 3e échange', () => {
   const e = partie(); lancer(e, 'h1', 'g2');
   tour(e, 'h2', 'g1'); tour(e, 'g1', 't'); tour(e, 't', 'g1');

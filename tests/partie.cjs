@@ -6,16 +6,16 @@ const fs = require('node:fs');
 const URL_ = process.env.ADRESSE || 'http://localhost:8080/', reel = process.argv.includes('--reel'), CAP = process.env.CAPTURES;
 const JEU = [['Léa', 'Diplomate', null, 'A'], ['Tom', 'Tueur à gages', null, 'B'], ['Inès', 'Hacker', 'Verte', 'A'], ['Hugo', 'Hacker', 'Violette', 'A'],
   ['Zoé', 'Gros bras', 'Verte', 'B'], ['Max', 'Gros bras', 'Violette', 'B'], ['Eva', 'Vétéran', 'Verte', 'B'], ['Noé', 'Vétéran', 'Violette', 'A']];
-let nav; const erreurs = [];
-async function tel(nom, durees = [4, 4, 4], reflexion = 30) {
+let nav; const erreurs = [], telephones = [];
+async function tel(nom, durees = [4, 4, 4], reflexion = 30, choix = 60) {
   const ctx = await nav.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
-  if (!reel || durees[0] > 4 || reflexion < 30) await ctx.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(__dirname + '/../docs/js/config.js', 'utf8').replace('[30, 40, 50]', JSON.stringify(durees)).replace('dureeReflexion: 30', 'dureeReflexion: ' + reflexion) }));
+  if (!reel || durees[0] > 4 || reflexion < 30 || choix < 60) await ctx.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(__dirname + '/../docs/js/config.js', 'utf8').replace('[30, 40, 50]', JSON.stringify(durees)).replace('dureeReflexion: 30', 'dureeReflexion: ' + reflexion).replace('duree: 60', 'duree: ' + choix) }));
   // En ligne : reste sur l'adresse principale de la base (le serveur secondaire proposé par Firebase peut être filtré).
   if (process.env.ADRESSE) await ctx.addInitScript(() => { const W = WebSocket; window.WebSocket = class extends W { constructor(u, p) { super(u.replace(/^wss:\/\/s-[^/]*/, 'wss://jeu-targets-default-rtdb.europe-west1.firebasedatabase.app'), p); } }; });
   if (process.env.ADRESSE) await ctx.route(/^https:\/\/s-[^/]*firebasedatabase/, (r) => r.continue({ url: r.request().url().replace(/^https:\/\/s-[^/]*/, 'https://jeu-targets-default-rtdb.europe-west1.firebasedatabase.app') }));
   const p = await ctx.newPage();
   p.on('pageerror', (e) => erreurs.push(nom + ' ' + e.message));
-  p.effets = []; await p.exposeFunction('noterEffet', (x) => p.effets.push(x));
+  telephones.push(p); p.effets = []; await p.exposeFunction('noterEffet', (x) => p.effets.push(x));
   await p.addInitScript(() => ['son', 'voix', 'musique'].forEach((t) => document.addEventListener('targets:' + t, (e) => window.noterEffet(e.detail))));
   await p.goto(URL_);
   p.b = (t) => p.getByRole('button', { name: t, exact: true });
@@ -37,6 +37,8 @@ async function inscrire(p, [nom, role, equipe]) {
   await p.b(role).click(); if (equipe) await p.b(equipe).click();
   await p.b('Enregistrer et cacher').click();
 }
+/** SECRET : aucune phrase prononcée ne contient un rôle, une équipe ou une carte (sauf la consigne d'égalité et le vainqueur). */
+const voixDiscrete = (p) => { for (const x of p.effets) if (!/^Égalité|^L'équipe/.test(x)) assert.ok(!/diplomate|tueur|agent double|informat|interf|hack|homme de main|show|gros bras|vétéran|destitution|ingénieur|statist|neutre|vert|violet/i.test(x), 'la voix trahit un secret : ' + x); };
 const attendreFerme = (p) => p.locator('#calque').waitFor({ state: 'hidden' });
 async function remplir(t, n, jeu = JEU) { // les deux salles s'inscrivent EN MÊME TEMPS
   await Promise.all(['A', 'B'].map(async (s) => { for (const j of jeu.slice(0, n).filter((x) => x[3] === s)) { await inscrire(t[s], j); await attendreFerme(t[s]); } }));
@@ -103,6 +105,20 @@ const SCENARIOS = {
     await echange(t, 1, 'Hugo', 'Tom'); await echange(t, 2, 'Tom', 'Hugo'); await echange(t, 3, 'Hugo', 'Tom');
     await A.b('Léa').click(); for (const p of [A, B]) { await p.voir("L'équipe Verte gagne"); await p.voir('personne à temps'); }
   },
+  async chefTropLent() {
+    const t = await ouvrirPartie(true, [4, 4, 4], 30, 8), { A, B } = t; await remplir(t, 8); await lancer(t, 'Inès', 'Zoé');
+    for (const [n, chefs] of [[1, ['Inès', 'Zoé']], [2, ['Inès', 'Zoé']], [3, ['Inès', 'Zoé']]]) {
+      await Promise.all([A.voir(`Échange ${n} / 3`, 20000), B.voir(`Échange ${n} / 3`, 20000)]);
+      let choisi;
+      if (n === 1) { choisi = 'Tom'; await B.b('Tom').click(); await B.b('Valider').click(); await B.voir('Choix validé'); await A.waitForTimeout(1500); await A.cap('minuteur'); } // seule la salle A tarde
+      if (n === 2) { await A.locator('#ecran [data-a=envoyer]').first().click(); await A.b('Valider').waitFor(); }                      // fenêtre ouverte, jamais validée
+      await Promise.all([A.voir('part en salle B', 15000), B.voir('part en salle B', 15000)]);
+      const partis = await A.locator('.mouvement strong').allInnerTexts(); assert.deepEqual(partis, await B.locator('.mouvement strong').allInnerTexts());
+      assert.ok(!partis.some((x) => chefs.includes(x)), 'un chef est parti'); if (choisi) assert.equal(partis[1], choisi);
+      assert.equal(await A.getByText('tiré·e au sort').count(), n === 1 ? 1 : 2); if (n === 1) { await A.waitForTimeout(1300); await A.cap('tirage'); }
+      await arrivee(t, partis[0], partis[1]);
+    }
+  },
   async actions() {
     const V = 'Verte', P = 'Violette', jeu = [['Léa', 'Diplomate', null, 'A'], ['Tom', 'Tueur à gages', null, 'B'], ['Ana', 'Informateur', V, 'A'], ['Bea', 'Informateur', P, 'B'],
       ['Dan', 'Agent double', V, 'A'], ['Dom', 'Agent double', P, 'B'], ['Gus', 'Gros bras', P, 'A'], ['Gil', 'Gros bras', V, 'B'], ['Eva', 'Vétéran', V, 'A'], ['Max', 'Vétéran', P, 'B'],
@@ -129,7 +145,7 @@ const SCENARIOS = {
       await profil(A, 'Ana'); await A.waitForTimeout(700); await A.cap('profil'); await utiliser(A, 'Information', ['Dan']);
       await A.b('Bloquer').waitFor(); await A.waitForTimeout(600); await A.cap('annonce'); await A.reload(); // rechargement pendant l'annonce
       await fini(A); await A.voir('Résultat dans le profil de Ana'); await profil(A, 'Ana'); await secret(A, /^neutre$/i);
-      assert.ok(A.effets.includes('Profil de Ana') && A.effets.includes('Ana utilise Information sur Dan'));
+      assert.ok(A.effets.includes('Profil de Ana') && A.effets.includes('Ana lance une action sur Dan.'));
       await profil(A, 'Ana'); A.effets.length = 0; await utiliser(A, 'Interférence', ['Tom']); assert.deepEqual([...new Set(A.effets)], ['appui'], 'INTERFÉRENCE doit rester silencieuse'); await secret(A, /violette/i, 'Tom'); assert.equal(await A.locator('#annonce').isVisible(), false);
       await profil(A, 'Eva'); await utiliser(A, 'Destitution'); await fini(A); await A.voir('Eva est chef');
       await profil(A, 'Ike'); A.effets.length = 0; await utiliser(A, 'Statistique'); assert.deepEqual([...new Set(A.effets)].filter((x) => !['tic', 'presse'].includes(x)), ['appui'], 'STATISTIQUE doit rester silencieuse'); await secret(A, /6 verts · 2 violets/i);
@@ -166,6 +182,7 @@ const SCENARIOS = {
   nav = await chromium.launch();
   const choix = process.argv.slice(2).filter((a) => !a.startsWith('--'));
   const r = await Promise.allSettled((choix.length ? choix : Object.keys(SCENARIOS)).map(async (n) => { const d = Date.now(); try { await SCENARIOS[n](); console.log('OK   ', n, ((Date.now() - d) / 1000).toFixed(0) + ' s'); } catch (e) { console.log('ÉCHEC', n, e.message.slice(0, 700), e.stack.match(/partie\.cjs:\d+/g)); throw e; } }));
+  for (const p of telephones) try { voixDiscrete(p); } catch (e) { erreurs.push(e.message); }
   if (erreurs.length) console.log('Erreurs JS :', erreurs);
   await nav.close(); process.exit(r.some((x) => x.status === 'rejected') || erreurs.length ? 1 : 0);
 })();

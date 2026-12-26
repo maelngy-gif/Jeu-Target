@@ -11,6 +11,9 @@ export const REGLES = {
     essai: { nombre: 'avertir', parite: 'avertir', paires: 'avertir' },
   },
 
+  // Secondes laissées aux chefs pour valider leur choix. Ensuite, un joueur (jamais le chef) est tiré au sort.
+  echange: { duree: 60 },
+
   egalite: {
     // Secondes laissées au Tueur à gages pour désigner le Diplomate.
     // Temps écoulé ou mauvais choix : les verts gagnent.

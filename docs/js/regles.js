@@ -109,19 +109,41 @@ function demarrerManche(e, n, maintenant) {
 export function finirManche(e, { manche, maintenant }) {
   if (e.phase !== 'manche' || e.manche !== manche || maintenant < e.fin) return;
   e.phase = 'echange';
-  delete e.fin;
+  e.fin = maintenant + REGLES.echange.duree * 1000;
 }
 
 // ---------- Échanges ----------
 export const echangeables = (e, salle) => joueursDe(e, salle).filter((j) => j.id !== e.salles[salle].chef);
 
-export function choisirEchange(e, { id, salle }) {
+export function choisirEchange(e, { id, salle, maintenant }) {
   exiger(e.phase === 'echange', "Ce n'est pas le moment de l'échange.");
   exiger(!e.salles[salle].choix, "L'échange est déjà validé.");
+  exiger(!(maintenant >= e.fin), 'Temps écoulé : le joueur est tiré au sort.');
   exiger(!e.salles[salle].action, "Attendez la fin de l'action en cours.");
   exiger(e.joueurs?.[id]?.salle === salle, "Ce joueur n'est pas dans cette salle.");
   exiger(e.salles[salle].chef !== id, 'Le chef ne peut pas être échangé.');
   e.salles[salle].choix = id;
+  reveler(e);
+}
+
+/** Temps écoulé : un joueur est tiré au sort, hors chef actuel, dans chaque salle qui n'a rien validé.
+    Les deux téléphones l'appellent : le second appel ne fait rien. */
+export function finirEchange(e, { manche, maintenant, hasard = Math.random }) {
+  if (e.phase !== 'echange' || e.manche !== manche || !(maintenant >= e.fin)) return;
+  if (e.salles.A.action || e.salles.B.action) return; // une DESTITUTION en cours peut encore changer le chef
+  const tires = {};
+  for (const s of ['A', 'B']) {
+    if (e.salles[s].choix) continue;
+    const possibles = echangeables(e, s);
+    e.salles[s].choix = possibles[Math.floor(hasard() * possibles.length)].id;
+    tires[s] = true;
+  }
+  reveler(e);
+  if (Object.keys(tires).length) e.echanges['m' + manche].tires = tires;
+}
+
+/** Dès que les deux choix sont faits, les joueurs changent de salle. */
+function reveler(e) {
   const a = e.salles.A.choix, b = e.salles.B.choix;
   if (!a || !b) return;
   for (const [j, vers] of [[a, 'B'], [b, 'A']]) {
@@ -130,6 +152,7 @@ export function choisirEchange(e, { id, salle }) {
   }
   e.echanges ||= {};
   e.echanges['m' + e.manche] = { A: a, B: b };
+  delete e.fin;
   e.phase = 'deplacement';
 }
 

@@ -110,6 +110,7 @@ button.son.muet::after { opacity: .75; --ico: url("data:image/svg+xml,%3Csvg xml
 .arc { stroke: url(#deg); stroke-width: 20; stroke-dasharray: 100; stroke-linecap: butt; transition: stroke-dashoffset .25s linear; }
 .chrono { font-size: 82px; line-height: 1; text-align: center; font-variant-numeric: tabular-nums; }
 .cadran .chrono { position: absolute; inset: 0; display: grid; place-items: center; font-size: 31cqw; letter-spacing: -.04em; padding-top: .12em; }
+.mini .cadran { width: 150px; }
 .chrono.court { color: var(--jaune); }
 .cadran.court .arc { stroke: var(--jaune); }
 .cadran.court { animation: coeur 1s ease-in-out infinite; }

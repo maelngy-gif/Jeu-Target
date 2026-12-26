@@ -54,7 +54,15 @@ export function son(nom, apres = 0) {
   s.connect(g).connect(sortie); s.start(ctx.currentTime + apres);
 }
 
+/** La meilleure voix féminine de France installée sur le téléphone. */
+function voixFrancaise() {
+  const note = (v) => (/^fr[-_]FR/i.test(v.lang) ? 4 : 0) + (/premium|enhanced|natural|améliorée|google/i.test(v.name + v.voiceURI) ? 2 : 0)
+    + (/audrey|aur[ée]lie|marie|c[ée]line|virginie|julie|hortense|denise|[ée]loise|vivienne|google/i.test(v.name) ? 3 : 0) - (/thomas|nicolas|jacques|paul|henri|r[ée]my|claude|daniel|grand|rocko|eddy|reed/i.test(v.name) ? 3 : 0);
+  return speechSynthesis.getVoices().filter((v) => /^fr/i.test(v.lang)).sort((a, b) => note(b) - note(a))[0];
+}
+
 let attente;
+// SECRET : ne jamais prononcer ici un rôle, une équipe ni le nom d'une carte jouée (HACK trahirait le Hacker).
 export function dire(texte, apres = 0) {
   document.dispatchEvent(new CustomEvent('targets:voix', { detail: texte }));
   if (mode === 2 || !('speechSynthesis' in window)) return;
@@ -63,8 +71,8 @@ export function dire(texte, apres = 0) {
     musique.baisser(1 + texte.length * 0.075);
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(texte);
-    u.lang = 'fr-FR';
-    const voix = speechSynthesis.getVoices().find((v) => v.lang?.startsWith('fr'));
+    u.lang = 'fr-FR'; u.rate = 0.95;
+    const voix = voixFrancaise();
     if (voix) u.voice = voix;
     speechSynthesis.speak(u);
   }, apres * 1000);

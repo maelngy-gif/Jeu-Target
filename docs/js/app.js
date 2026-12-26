@@ -136,14 +136,15 @@ const ECRANS = {
     <div class="pousse">${btn('chef', 'Changer de chef')}</div>`,
   echange() {
     const moi = etat.salles[place.salle], la = R.autre(place.salle);
-    if (moi.choix) return `<h2 class="centre">Échange ${etat.manche} / 3</h2><section class="carte centre"><h2>Choix validé</h2><p>En attente du chef de la salle ${la}…</p><p>Les deux noms seront révélés ensemble.</p></section>`;
+    if (moi.choix) return `<h2 class="centre">Échange ${etat.manche} / 3</h2><section class="carte centre"><h2>Choix validé</h2><p>En attente du chef de la salle ${la}…</p><p>Les deux noms seront révélés ensemble.</p>${etat.fin ? `<div class="mini">${cadran()}</div>` : ''}</section>`;
     return `<h2 class="centre">Échange ${etat.manche} / 3</h2><section class="carte"><p class="centre"><strong>${nomDe(moi.chef)}</strong>, chef, choisit qui part en salle ${la}.</p>
+      ${etat.fin ? `<div class="mini">${cadran()}</div><p class="centre petit">Sans choix validé à temps, un joueur est tiré au sort.</p>` : ''}
       ${listeBoutons(R.echangeables(etat, place.salle), 'envoyer')}</section>
       ${etat.salles[la].choix ? `<p class="centre">La salle ${la} a déjà validé.</p>` : ''}<div class="pile pousse">${btn('profils', 'Ouvrir un profil')}${btn('chef', 'Changer de chef')}</div>`;
   },
   deplacement() {
-    const { A, B } = etat.echanges['m' + etat.manche], arrive = place.salle === 'A' ? B : A;
-    return `<h2 class="centre">Échange ${etat.manche} / 3</h2><section class="mouvement"><div class="versB"><strong>${nomDe(A)}</strong>part en salle B</div><div class="versA"><strong>${nomDe(B)}</strong>part en salle A</div></section>
+    const { A, B, tires } = etat.echanges['m' + etat.manche], sort = (s) => (tires?.[s] ? '<br>tiré·e au sort' : ''), arrive = place.salle === 'A' ? B : A;
+    return `<h2 class="centre">Échange ${etat.manche} / 3</h2><section class="mouvement"><div class="versB"><strong>${nomDe(A)}</strong>part en salle B${sort('A')}</div><div class="versA"><strong>${nomDe(B)}</strong>part en salle A${sort('B')}</div></section>
       <div class="pile pousse">${etat.salles[place.salle].arrive ? `<p class="centre">En attente de la salle ${R.autre(place.salle)}…</p>`
         : `<p class="centre">${etat.manche < 3 ? `La manche ${etat.manche + 1} démarre` : 'Le verdict tombe'} quand les deux salles ont confirmé.</p>${btn('arrive', `${nomDe(arrive)} est arrivé·e`, 'fort')}`}</div>`;
   },
@@ -195,7 +196,7 @@ function reagir(avant, e) {
       fx.son('debut'); fx.dire(`Manche ${e.manche}`, 0.5);
       fx.eclat(`<h2><small>Manche</small>${e.manche}</h2><p>${m >= 60 ? `${m / 60} minute${m > 60 ? 's' : ''}` : `${m} secondes`}</p>`, 'manche', 2);
     } else if (e.phase === 'echange') {
-      fx.son('fin'); fx.dire('Fin de la manche. Le chef choisit qui part.', 1.2);
+      fx.son('fin'); fx.dire(`Fin de la manche. Le chef a ${REGLES.echange.duree} secondes pour choisir qui part.`, 1.2);
       fx.eclat('<h2>Temps écoulé</h2>', 'temps', 1.7);
     } else if (e.phase === 'deplacement') { fx.son('passage'); fx.son('decompte', 0.55); fx.dire(`${nomBrut(e.echanges['m' + e.manche].A)} part en salle B. ${nomBrut(e.echanges['m' + e.manche].B)} part en salle A.`, 0.9); }
     else if (e.phase === 'designation') { fx.son('suspense'); fx.dire('Égalité ! Le Tueur à gages doit désigner le Diplomate.', 0.6); fx.eclat('<h2>Égalité</h2>', 'temps', 1.7); }
@@ -206,13 +207,14 @@ function reagir(avant, e) {
   }
   if (a1.action && a0.action?.cle !== a1.action.cle) {
     const { carte, id, cibles = [] } = a1.action;
-    fx.son('annonce'); fx.son(carte, 0.5);
-    fx.dire(`${nomBrut(id)} utilise ${CARTES[carte].nom}${carte === 'destitution' ? '' : ' sur ' + cibles.map(nomBrut).join(' et ')}`, 0.5);
+    // Même son et même phrase pour toutes les cartes : à l'oreille, rien ne trahit le rôle.
+    fx.son('annonce');
+    fx.dire(`${nomBrut(id)} lance une action${carte === 'destitution' ? '' : ' sur ' + cibles.map(nomBrut).join(' et ')}.`, 0.5);
   }
   if (a0.action && !a1.action && a1.bilan) {
     const { bloqueur, carte, id } = a1.bilan;
     if (bloqueur) { fx.son('bloque'); fx.dire(`Bloqué par ${nomBrut(bloqueur)}`, 0.5); fx.eclat(`${imageCarte('blocage')}<h2>Bloqué !</h2>`, 'tampon', 1.6); }
-    else if (carte === 'destitution') { fx.son('chef'); fx.son('destitution', 0.25); fx.dire(`${nomBrut(id)} devient chef`, 0.4); fx.eclat(`${imageCarte('destitution')}<h2>Nouveau chef</h2>`, 'tampon', 1.6); }
+    else if (carte === 'destitution') { fx.son('chef'); fx.dire(`${nomBrut(id)} devient chef`, 0.4); fx.eclat(`${imageCarte('destitution')}<h2>Nouveau chef</h2>`, 'tampon', 1.6); }
     else fx.son('valide');
   } else if (a1.chef && a0.chef !== a1.chef && avant.phase === e.phase) fx.son('chef');
 }
@@ -317,7 +319,7 @@ function dessinerCalque() {
     recap: () => `<h2>Vérifie ta carte</h2><div class="carte centre"><p>${h(c.nom)}</p><h2>${h(ROLES[c.role].nom)}</h2><p>Équipe ${EQUIPES[c.equipe].nom.toLowerCase()}</p></div><div class="pile pousse">${btn('inscrire', 'Enregistrer et cacher', 'fort')}${btn('ajouter', 'Recommencer')}${annuler}</div>`,
     fiche: () => `<h2>${nomDe(c.id)}</h2><p>En cas d'erreur, retire ce joueur puis inscris-le de nouveau.</p><div class="pile pousse">${btn('retirer', 'Retirer de la partie')}${annuler}</div>`,
     chef: () => `<h2>${etat.phase === 'inscription' ? 'Qui est le chef ?' : 'Nouveau chef'}</h2>${etat.phase === 'inscription' ? '' : '<p>Après un vote à la majorité ou une démission.</p>'}${listeBoutons(R.joueursDe(etat, place.salle).filter((j) => j.id !== etat.salles[place.salle].chef), 'nommer')}<div class="pousse">${annuler}</div>`,
-    envoyer: () => `<h2>Envoyer ${nomDe(c.id)} en salle ${R.autre(place.salle)} ?</h2><p>Ce choix est définitif.</p><div class="pile pousse">${btn('confirmerEnvoi', 'Valider', 'fort')}${annuler}</div>`,
+    envoyer: () => `<h2>Envoyer ${nomDe(c.id)} en salle ${R.autre(place.salle)} ?</h2><div class="chrono"></div><p>Ce choix est définitif.</p><div class="pile pousse">${btn('confirmerEnvoi', 'Valider', 'fort')}${annuler}</div>`,
     designer: () => `<h2>${nomDe(c.id)} est le Diplomate ?</h2><div class="chrono"></div><p>Ce choix est définitif et met fin à la partie.</p><div class="pile pousse">${btn('confirmerDesignation', 'Désigner', 'fort')}${annuler}</div>`,
     profils: () => `<h2>Quel profil ?</h2><p>Maintiens ton prénom.</p><div class="joueurs">${R.joueursDe(etat, place.salle).map((j) => `<button data-long="${j.id}">${h(j.nom)}</button>`).join('')}</div><div class="pousse">${annuler}</div>`,
     profil: vueProfil,
@@ -349,7 +351,7 @@ const ACTIONS = {
   pret: () => agir((e) => R.sePreparer(e, { salle: place.salle, pret: true, maintenant: sync.maintenant() })),
   annulerPret: () => agir((e) => R.sePreparer(e, { salle: place.salle, pret: false })),
   envoyer: (id) => ouvrir({ type: 'envoyer', id }),
-  confirmerEnvoi: () => { const { id } = calque; return fermerSi(agir((e) => R.choisirEchange(e, { id, salle: place.salle }))); },
+  confirmerEnvoi: () => { const { id } = calque; return fermerSi(agir((e) => R.choisirEchange(e, { id, salle: place.salle, maintenant: sync.maintenant() }))); },
   arrive: () => { const { manche } = etat; return agir((e) => R.confirmerArrivee(e, { salle: place.salle, manche, maintenant: sync.maintenant() })); },
   designer: (id) => ouvrir({ type: 'designer', id }),
   confirmerDesignation: () => { const { id } = calque; return fermerSi(agir((e) => R.designer(e, { id, salle: place.salle }))); },
@@ -424,18 +426,19 @@ function battre() {
     if (etat.salles[place.salle].tel === tel) auBout(a.fin, (e) => A.resoudre(e, { cle: a.cle, salle: place.salle, maintenant: sync.maintenant() }));
   }
   if (!etat.fin) return;
+  const total = phase === 'manche' ? R.dureeManche(etat, manche) : phase === 'echange' ? REGLES.echange.duree : REGLES.egalite.dureeReflexion;
   let reste = Math.max(0, Math.ceil((etat.fin - maintenant) / 1000));
-  reste = Math.min(reste, phase === 'manche' ? R.dureeManche(etat, manche) : REGLES.egalite.dureeReflexion); // écart de quelques ms entre téléphones
+  reste = Math.min(reste, total); // écart de quelques ms entre téléphones
   for (const c of document.querySelectorAll('.chrono')) {
     c.textContent = `${Math.floor(reste / 60)}:${String(reste % 60).padStart(2, '0')}`;
     c.classList.toggle('court', reste <= 10);
     c.closest('.cadran')?.classList.toggle('court', reste <= 10);
   }
-  const total = phase === 'manche' ? R.dureeManche(etat, manche) : REGLES.egalite.dureeReflexion;
   document.querySelector('.arc')?.style.setProperty('stroke-dashoffset', 100 - Math.min(100, Math.max(0, (etat.fin - maintenant) / total / 10)));
   if (reste !== dernierTic && reste > 0 && reste <= 10 && !a) { if (dernierTic !== null) fx.son('tic'); }
   dernierTic = reste;
   if (phase === 'manche') auBout(etat.fin, (e) => R.finirManche(e, { manche, maintenant: sync.maintenant() }));
+  if (phase === 'echange') auBout(etat.fin, (e) => R.finirEchange(e, { manche, maintenant: sync.maintenant() }));
   if (phase === 'designation') auBout(etat.fin, (e) => R.finirDesignation(e, { maintenant: sync.maintenant() }));
 }
 setInterval(battre, 200);
