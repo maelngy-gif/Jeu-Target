@@ -8,6 +8,7 @@ Interface animée, bruitages et voix.
 - `docs/js/firebase-config.js` : l'adresse de votre base Firebase
 - `docs/img/cartes/` : les cartes actions
 - `docs/js/effets.js`, `docs/sons/` : sons, voix et transitions (liste des bruitages dans `outils/sons.json`, générés avec earshot, libres de droits)
+- `docs/js/musique.js`, `docs/musique/` : musique de fond originale, calculée par `outils/musique.py` (libre de droits). Volume général : `VOLUME`
 - `database.rules.json` : les règles de sécurité à coller dans Firebase
 
 ## 1. Créer la base Firebase

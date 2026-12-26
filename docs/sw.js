@@ -1,6 +1,7 @@
 // Réseau d'abord (toujours la dernière version), copie locale en secours.
-const CACHE = 'targets-3';
-const FICHIERS = ['./', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/sync.js', 'js/regles.js', 'js/config.js', 'js/actions.js', 'js/effets.js',
+const CACHE = 'targets-4';
+const FICHIERS = ['./', 'style.css', 'manifest.webmanifest', 'js/app.js', 'js/sync.js', 'js/regles.js', 'js/config.js', 'js/actions.js', 'js/effets.js', 'js/musique.js',
+  ...['nappe', 'basse', 'tic', 'guitare', 'pulsation', 'tambours', 'cuivres'].map((p) => `musique/${p}.mp3`),
   'js/firebase.js', 'js/firebase-config.js', 'img/antenne.svg', 'img/dragon.svg', 'img/icone-192.png',
   ...['neutre', 'information', 'interference', 'hack', 'showus', 'destitution', 'blocage', 'statistique'].map((c) => `img/cartes/${c}.svg`),
   ...['appui', 'refus', 'inscrit', 'profil', 'chef', 'debut', 'fin', 'tic', 'decompte', 'annonce', 'information', 'hack', 'showus', 'destitution', 'bloque', 'passage', 'valide', 'suspense', 'roulement', 'victoire', 'foule'].map((s) => `sons/${s}.mp3`),

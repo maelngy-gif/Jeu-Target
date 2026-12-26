@@ -91,7 +91,7 @@ const accueil = () => `${heros}
   <form class="carte" data-f="rejoindre"><h2>Rejoindre</h2><input class="code" type="text" id="code" aria-label="Code d'invitation" placeholder="CODE" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false">
     <button>Devenir la salle B</button></form>`;
 
-const tete = () => `<header class="tete"><span class="salle">SALLE ${place.salle}</span><span class="infos">Code ${h(place.code)}${etat.essai ? ' · ESSAI' : ''}<br><span id="presence" class="pastille"></span></span><button data-a="son" class="son ${fx.estMuet() ? 'muet' : ''}" aria-label="${fx.estMuet() ? 'Activer le son' : 'Couper le son'}"></button></header>`;
+const tete = () => `<header class="tete"><span class="salle">SALLE ${place.salle}</span><span class="infos">Code ${h(place.code)}${etat.essai ? ' · ESSAI' : ''}<br><span id="presence" class="pastille"></span></span><button data-a="son" class="son ${['', 'sansmusique', 'muet'][fx.modeSon()]}" aria-label="${['Couper la musique', 'Couper tous les sons', 'Activer musique et sons'][fx.modeSon()]}"></button></header>`;
 
 function joueursSalle() {
   const chef = etat.salles[place.salle].chef;
@@ -378,7 +378,7 @@ const ACTIONS = {
     return a && agir((e) => A.bloquer(e, { cle: a.cle, salle, id }));
   },
   quitter: () => ouvrir({ type: 'quitter' }),
-  son: () => { fx.basculerSon(); dessiner(); },
+  son: () => { const t = fx.basculerSon(); dessiner(); dire(t, false); },
   sortir, fermer,
 };
 document.addEventListener('click', (ev) => {
@@ -401,7 +401,18 @@ function auBout(fin, action) {
   prochainEssai = Date.now() + 1000;
   sync.agir(place.code, action).catch(() => {});
 }
+let finVerdict = 0;
+function musiqueDuMoment() {
+  if (!place || !etat?.salles) return fx.ambiance('repos');
+  const { phase, manche } = etat;
+  if (phase !== 'verdict') finVerdict = 0;
+  else if (!finVerdict) finVerdict = Date.now() + 8000;      // la fanfare d'abord, puis le thème revient
+  if (phase === 'verdict' && Date.now() > finVerdict) return fx.ambiance('repos');
+  const avance = phase === 'manche' && etat.fin && sync.heureFiable() ? 1 - (etat.fin - sync.maintenant()) / 1000 / R.dureeManche(etat, manche) : 0;
+  fx.ambiance(fx.ambiancePour(phase, manche, avance));
+}
 function battre() {
+  musiqueDuMoment();
   if (!place || !etat?.salles || !sync.heureFiable()) return;
   const maintenant = sync.maintenant(), a = etat.salles[place.salle].action, { manche, phase } = etat;
   if (a) {

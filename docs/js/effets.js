@@ -1,9 +1,14 @@
 // Sons, voix et transitions plein écran. Rien ici ne touche à la partie.
+import * as musique from './musique.js';
+export { ambiance, ambiancePour } from './musique.js';
+
 const NOMS = ['appui', 'refus', 'inscrit', 'profil', 'chef', 'debut', 'fin', 'tic', 'decompte', 'annonce', 'information', 'hack', 'showus',
   'destitution', 'bloque', 'passage', 'valide', 'suspense', 'roulement', 'victoire', 'foule'];
 const VOLUME = { appui: 0.5, tic: 0.8, foule: 0.55, passage: 0.8, suspense: 1.3, decompte: 1.2 };
-let ctx, tampons = {}, coupe = false;
-try { coupe = localStorage.getItem('targets.muet') === '1'; } catch { /* navigation privée */ }
+let ctx, sortie, tampons = {};
+// 0 : tout ; 1 : sans musique ; 2 : silence complet
+let mode = 0;
+try { mode = localStorage.getItem('targets.muet') === '1' ? 2 : +localStorage.getItem('targets.son') || 0; } catch { /* navigation privée */ }
 
 /** Les téléphones n'autorisent le son qu'après un premier appui. */
 function reveiller() {
@@ -13,6 +18,10 @@ function reveiller() {
     // iPhone : le son sort même si le bouton silencieux est activé.
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* ancien iPhone */ }
     ctx = new AC();
+    sortie = ctx.createDynamicsCompressor();     // évite la saturation quand plusieurs sons se superposent
+    sortie.threshold.value = -5; sortie.knee.value = 4; sortie.ratio.value = 12; sortie.attack.value = 0.002; sortie.release.value = 0.15;
+    sortie.connect(ctx.destination);
+    musique.preparer(ctx, sortie, mode === 0);
     for (const n of NOMS) fetch(`sons/${n}.mp3`).then((r) => r.arrayBuffer())
       .then((b) => new Promise((ok, non) => ctx.decodeAudioData(b, ok, non))).then((t) => { tampons[n] = t; }).catch(() => {});
     if ('speechSynthesis' in window) { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); }
@@ -21,27 +30,37 @@ function reveiller() {
 }
 for (const t of ['pointerdown', 'touchend', 'click']) document.addEventListener(t, reveiller, { capture: true, passive: true });
 
-export const estMuet = () => coupe;
+// Téléphone verrouillé ou application en arrière-plan : la musique s'arrête.
+document.addEventListener('visibilitychange', () => {
+  if (!ctx) return;
+  if (document.hidden) ctx.suspend().catch(() => {}); else ctx.resume().catch(() => {});
+});
+
+export const modeSon = () => mode;
+/** Tout, puis sans musique, puis silence. Renvoie la phrase à afficher. */
 export function basculerSon() {
-  coupe = !coupe;
-  try { localStorage.setItem('targets.muet', coupe ? '1' : '0'); } catch { /* navigation privée */ }
-  if (coupe) window.speechSynthesis?.cancel();
+  mode = (mode + 1) % 3;
+  try { localStorage.setItem('targets.son', mode); localStorage.removeItem('targets.muet'); } catch { /* navigation privée */ }
+  musique.activer(mode === 0);
+  if (mode === 2) window.speechSynthesis?.cancel();
+  return ['Musique et sons activés', 'Musique coupée, les sons restent', 'Tout est coupé'][mode];
 }
 
 export function son(nom, apres = 0) {
   document.dispatchEvent(new CustomEvent('targets:son', { detail: nom }));
-  if (coupe || !ctx || ctx.state !== 'running' || !tampons[nom]) return;
+  if (mode === 2 || !ctx || ctx.state !== 'running' || !tampons[nom]) return;
   const s = ctx.createBufferSource(), g = ctx.createGain();
   s.buffer = tampons[nom]; g.gain.value = VOLUME[nom] ?? 1;
-  s.connect(g).connect(ctx.destination); s.start(ctx.currentTime + apres);
+  s.connect(g).connect(sortie); s.start(ctx.currentTime + apres);
 }
 
 let attente;
 export function dire(texte, apres = 0) {
   document.dispatchEvent(new CustomEvent('targets:voix', { detail: texte }));
-  if (coupe || !('speechSynthesis' in window)) return;
+  if (mode === 2 || !('speechSynthesis' in window)) return;
   clearTimeout(attente);
   attente = setTimeout(() => {
+    musique.baisser(1 + texte.length * 0.075);
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(texte);
     u.lang = 'fr-FR';

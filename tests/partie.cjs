@@ -16,7 +16,7 @@ async function tel(nom, durees = [4, 4, 4], reflexion = 30) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => erreurs.push(nom + ' ' + e.message));
   p.effets = []; await p.exposeFunction('noterEffet', (x) => p.effets.push(x));
-  await p.addInitScript(() => ['son', 'voix'].forEach((t) => document.addEventListener('targets:' + t, (e) => window.noterEffet(e.detail))));
+  await p.addInitScript(() => ['son', 'voix', 'musique'].forEach((t) => document.addEventListener('targets:' + t, (e) => window.noterEffet(e.detail))));
   await p.goto(URL_);
   p.b = (t) => p.getByRole('button', { name: t, exact: true });
   p.voir = (t, timeout = 9000) => p.getByText(t).first().waitFor({ timeout });
@@ -120,7 +120,7 @@ const SCENARIOS = {
     };
     const secret = async (p, attendu, sur) => {
       const b = p.locator('.secret', sur ? { hasText: sur } : {}).first(); assert.match(await b.innerText(), /Maintenir/i);
-      await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x + 40, r.y + 40); await p.mouse.down(); assert.match(await b.locator('b').innerText(), attendu); await p.cap('secret');
+      await b.hover({ position: { x: 40, y: 40 } }); await p.mouse.down(); assert.match(await b.locator('b').innerText(), attendu); await p.cap('secret');
       await p.mouse.up(); assert.match(await b.locator('b').innerText(), /Maintenir/i); await p.b('Fermer').click();
     };
     const fini = async (p) => { const z = p.locator('#annonce'); await z.waitFor(); await z.waitFor({ state: 'hidden', timeout: 9000 }); };
@@ -132,7 +132,7 @@ const SCENARIOS = {
       assert.ok(A.effets.includes('Profil de Ana') && A.effets.includes('Ana utilise Information sur Dan'));
       await profil(A, 'Ana'); A.effets.length = 0; await utiliser(A, 'Interférence', ['Tom']); assert.deepEqual([...new Set(A.effets)], ['appui'], 'INTERFÉRENCE doit rester silencieuse'); await secret(A, /violette/i, 'Tom'); assert.equal(await A.locator('#annonce').isVisible(), false);
       await profil(A, 'Eva'); await utiliser(A, 'Destitution'); await fini(A); await A.voir('Eva est chef');
-      await profil(A, 'Ike'); A.effets.length = 0; await utiliser(A, 'Statistique'); assert.deepEqual([...new Set(A.effets)].filter((x) => x !== 'tic'), ['appui'], 'STATISTIQUE doit rester silencieuse'); await secret(A, /6 verts · 2 violets/i);
+      await profil(A, 'Ike'); A.effets.length = 0; await utiliser(A, 'Statistique'); assert.deepEqual([...new Set(A.effets)].filter((x) => !['tic', 'presse'].includes(x)), ['appui'], 'STATISTIQUE doit rester silencieuse'); await secret(A, /6 verts · 2 violets/i);
     })().catch((e) => { throw Object.assign(e, { message: 'A : ' + e.message }); }), (async () => { // salle B, en même temps
       await profil(B, 'Hub'); await utiliser(B, 'Hack', ['Tom'], 'Son rôle'); await B.b('Bloquer').click();
       await B.voir('Gros bras, touche ton prénom'); await B.cap('bloquer'); await B.locator('#annonce').getByRole('button', { name: 'Tom', exact: true }).click(); await B.voir('ne peut pas bloquer');
