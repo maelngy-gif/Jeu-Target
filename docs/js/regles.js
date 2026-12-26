@@ -3,7 +3,7 @@
 import { REGLES, ROLES, EQUIPES } from './config.js';
 
 export class Refus extends Error {}
-const exiger = (condition, message) => { if (!condition) throw new Refus(message); };
+export const exiger = (condition, message) => { if (!condition) throw new Refus(message); };
 
 export const autre = (salle) => (salle === 'A' ? 'B' : 'A');
 export const listeJoueurs = (e) =>
@@ -77,6 +77,7 @@ export function nommerChef(e, { id, salle }) {
   exiger(['inscription', 'manche', 'echange'].includes(e.phase), 'Le chef ne peut plus changer.');
   if (e.phase === 'inscription') enInscription(e, salle);
   exiger(!e.salles[salle].choix, "L'échange est déjà validé.");
+  exiger(!e.salles[salle].action, "Attendez la fin de l'action en cours.");
   exiger(e.joueurs?.[id]?.salle === salle, "Ce joueur n'est pas dans cette salle.");
   e.salles[salle].chef = id;
 }
@@ -101,7 +102,7 @@ function demarrerManche(e, n, maintenant) {
   e.phase = 'manche';
   e.manche = n;
   e.fin = maintenant + dureeManche(e, n) * 1000;
-  for (const s of ['A', 'B']) for (const k of ['pret', 'choix', 'arrive']) delete e.salles[s][k];
+  for (const s of ['A', 'B']) for (const k of ['pret', 'choix', 'arrive', 'bilan']) delete e.salles[s][k];
 }
 
 /** Les deux téléphones l'appellent : le second appel ne fait rien. */
@@ -117,6 +118,7 @@ export const echangeables = (e, salle) => joueursDe(e, salle).filter((j) => j.id
 export function choisirEchange(e, { id, salle }) {
   exiger(e.phase === 'echange', "Ce n'est pas le moment de l'échange.");
   exiger(!e.salles[salle].choix, "L'échange est déjà validé.");
+  exiger(!e.salles[salle].action, "Attendez la fin de l'action en cours.");
   exiger(e.joueurs?.[id]?.salle === salle, "Ce joueur n'est pas dans cette salle.");
   exiger(e.salles[salle].chef !== id, 'Le chef ne peut pas être échangé.');
   e.salles[salle].choix = id;
@@ -152,24 +154,22 @@ function rendreVerdict(e, maintenant) {
   const verts = salle.filter((j) => j.equipe === 'vert').length, violets = salle.length - verts;
   e.verdict = { salle: diplomate.salle, diplomate: diplomate.id, verts, violets };
   if (verts !== violets) return conclure(e, verts > violets ? 'vert' : 'violet', 'majorite');
-  const { tueurDansAutreSalle: cas, dureeReflexion } = REGLES.egalite;
+  // Il désigne depuis le téléphone de la salle où il se trouve.
   e.verdict.salleTueur = tueur.salle;
-  if (tueur.salle !== diplomate.salle && cas !== 'designe') {
-    if (cas) return conclure(e, cas, 'tueurAbsent');
-    e.phase = 'indecis';
-    return;
-  }
   e.phase = 'designation';
-  if (dureeReflexion) e.fin = maintenant + dureeReflexion * 1000;
+  e.fin = maintenant + REGLES.egalite.dureeReflexion * 1000;
 }
 
 export function designer(e, { id, salle }) {
   exiger(e.phase === 'designation' && e.verdict.salleTueur === salle, 'Seul le Tueur à gages désigne le Diplomate.');
   exiger(e.joueurs?.[id]?.salle === e.verdict.salle, "Ce joueur n'est pas dans la bonne salle.");
+  delete e.fin;
   conclure(e, id === e.verdict.diplomate ? 'violet' : 'vert', 'designation', { designe: id });
 }
 
-export function trancher(e, { gagnant }) {
-  exiger(e.phase === 'indecis' && EQUIPES[gagnant], 'Rien à trancher.');
-  conclure(e, gagnant, 'tranche');
+/** Temps écoulé : le Tueur à gages n'a pas trouvé. */
+export function finirDesignation(e, { maintenant }) {
+  if (e.phase !== 'designation' || maintenant < e.fin) return;
+  delete e.fin;
+  conclure(e, 'vert', 'tempsEcoule');
 }

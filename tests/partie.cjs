@@ -7,9 +7,9 @@ const URL_ = process.env.ADRESSE || 'http://localhost:8080/', reel = process.arg
 const JEU = [['Léa', 'Diplomate', null, 'A'], ['Tom', 'Tueur à gages', null, 'B'], ['Inès', 'Hacker', 'Verte', 'A'], ['Hugo', 'Hacker', 'Violette', 'A'],
   ['Zoé', 'Gros bras', 'Verte', 'B'], ['Max', 'Gros bras', 'Violette', 'B'], ['Eva', 'Vétéran', 'Verte', 'B'], ['Noé', 'Vétéran', 'Violette', 'A']];
 let nav; const erreurs = [];
-async function tel(nom) {
+async function tel(nom, durees = [4, 4, 4], reflexion = 30) {
   const ctx = await nav.newContext({ viewport: { width: 390, height: 780 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, serviceWorkers: 'block' });
-  if (!reel) await ctx.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(__dirname + '/../docs/js/config.js', 'utf8').replace('[30, 40, 50]', '[4, 4, 4]') }));
+  if (!reel || durees[0] > 4 || reflexion < 30) await ctx.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(__dirname + '/../docs/js/config.js', 'utf8').replace('[30, 40, 50]', JSON.stringify(durees)).replace('dureeReflexion: 30', 'dureeReflexion: ' + reflexion) }));
   // En ligne : reste sur l'adresse principale de la base (le serveur secondaire proposé par Firebase peut être filtré).
   if (process.env.ADRESSE) await ctx.addInitScript(() => { const W = WebSocket; window.WebSocket = class extends W { constructor(u, p) { super(u.replace(/^wss:\/\/s-[^/]*/, 'wss://jeu-targets-default-rtdb.europe-west1.firebasedatabase.app'), p); } }; });
   if (process.env.ADRESSE) await ctx.route(/^https:\/\/s-[^/]*firebasedatabase/, (r) => r.continue({ url: r.request().url().replace(/^https:\/\/s-[^/]*/, 'https://jeu-targets-default-rtdb.europe-west1.firebasedatabase.app') }));
@@ -21,8 +21,8 @@ async function tel(nom) {
   p.cap = async (n) => { if (CAP) await p.screenshot({ path: `${CAP}/${n}.png` }); };
   return p;
 }
-async function ouvrirPartie(essai = true) {
-  const A = await tel('A'), B = await tel('B');
+async function ouvrirPartie(essai = true, ...regl) {
+  const A = await tel('A', ...regl), B = await tel('B', ...regl);
   if (essai) await A.locator('#essai').check();
   await A.b('Lancer une nouvelle partie').click();
   const code = await A.locator('.code.grand').textContent();
@@ -36,8 +36,8 @@ async function inscrire(p, [nom, role, equipe]) {
   await p.b('Enregistrer et cacher').click();
 }
 const attendreFerme = (p) => p.locator('#calque').waitFor({ state: 'hidden' });
-async function remplir(t, n) { // les deux salles s'inscrivent EN MÊME TEMPS
-  await Promise.all(['A', 'B'].map(async (s) => { for (const j of JEU.slice(0, n).filter((x) => x[3] === s)) { await inscrire(t[s], j); await attendreFerme(t[s]); } }));
+async function remplir(t, n, jeu = JEU) { // les deux salles s'inscrivent EN MÊME TEMPS
+  await Promise.all(['A', 'B'].map(async (s) => { for (const j of jeu.slice(0, n).filter((x) => x[3] === s)) { await inscrire(t[s], j); await attendreFerme(t[s]); } }));
 }
 async function chef(p, nom, bouton = 'Désigner le chef') { await p.b(bouton).click(); await p.locator('#calque').getByRole('button', { name: nom, exact: true }).click(); await attendreFerme(p); }
 async function lancer(t, cA, cB) {
@@ -89,12 +89,61 @@ const SCENARIOS = {
     await A.b('Léa').click(); await A.b('Désigner').click();
     for (const p of [A, B]) await p.voir("L'équipe Violette gagne"); await B.cap('verdict-violet');
   },
-  async indecis() {
+  async tueurAilleurs() { // égalité, Tueur à gages dans l'autre salle
     const t = await ouvrirPartie(), { A, B } = t; await remplir(t, 8); await lancer(t, 'Inès', 'Zoé');
     await echange(t, 1, 'Hugo', 'Tom'); await echange(t, 2, 'Tom', 'Hugo'); await echange(t, 3, 'Hugo', 'Max');
-    for (const p of [A, B]) await p.voir('Règle pas encore décidée'); await A.cap('indecis');
-    await B.b('Les verts gagnent').click(); await B.b('Confirmer').click();
+    await A.voir('En attente de la salle B'); await B.voir('désigne le Diplomate'); assert.ok(await secondes(B) >= 26);
+    await B.b('Inès').click(); await B.b('Désigner').click();
     for (const p of [A, B]) await p.voir("L'équipe Verte gagne");
+  },
+  async tempsEcoule() {
+    const t = await ouvrirPartie(true, [4, 4, 4], 5), { A, B } = t; await remplir(t, 8); await lancer(t, 'Inès', 'Zoé');
+    await echange(t, 1, 'Hugo', 'Tom'); await echange(t, 2, 'Tom', 'Hugo'); await echange(t, 3, 'Hugo', 'Tom');
+    await A.b('Léa').click(); for (const p of [A, B]) { await p.voir("L'équipe Verte gagne"); await p.voir('personne à temps'); }
+  },
+  async actions() {
+    const V = 'Verte', P = 'Violette', jeu = [['Léa', 'Diplomate', null, 'A'], ['Tom', 'Tueur à gages', null, 'B'], ['Ana', 'Informateur', V, 'A'], ['Bea', 'Informateur', P, 'B'],
+      ['Dan', 'Agent double', V, 'A'], ['Dom', 'Agent double', P, 'B'], ['Gus', 'Gros bras', P, 'A'], ['Gil', 'Gros bras', V, 'B'], ['Eva', 'Vétéran', V, 'A'], ['Max', 'Vétéran', P, 'B'],
+      ['Ike', 'Ingénieur', P, 'A'], ['Ida', 'Ingénieur', V, 'B'], ['Hal', 'Hacker', V, 'A'], ['Hub', 'Hacker', P, 'B'], ['Moe', 'Homme de main', V, 'A'], ['Mia', 'Homme de main', P, 'B']];
+    const t = await ouvrirPartie(true, [60, 25, 4]), { A, B } = t; await remplir(t, 16, jeu); await lancer(t, 'Léa', 'Ida');
+    const profil = async (p, nom) => { // appui long
+      const b = await p.locator('main').locator(`[data-long]`, { hasText: nom }).boundingBox();
+      await p.mouse.move(b.x + 20, b.y + 20); await p.mouse.down(); await p.locator('.profil').waitFor(); await p.mouse.up();
+      assert.equal(await p.locator('.profil h2').innerText(), nom.toUpperCase());
+      assert.ok(!/Rôle|Équipe|vert|violet|Informateur|Agent double|Hacker\b|Vétéran|Homme de main|Gros bras|Ingénieur/.test((await p.locator('#calque').innerText()).replace(/les verts et les violets/, '')), 'rôle visible');
+    };
+    const utiliser = async (p, carte, cibles = [], choix) => {
+      await p.locator('#calque article', { hasText: carte }).getByRole('button').click();
+      for (const c of cibles) await p.locator('#calque').getByRole('button', { name: c, exact: true }).click();
+      if (choix) await p.b(choix).click(); await p.cap('jouer-' + carte); await p.b('Lancer').click();
+    };
+    const secret = async (p, attendu, sur) => {
+      const b = p.locator('.secret', sur ? { hasText: sur } : {}).first(); assert.match(await b.innerText(), /Maintenir/i);
+      await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x + 40, r.y + 40); await p.mouse.down(); assert.match(await b.locator('b').innerText(), attendu); await p.cap('secret');
+      await p.mouse.up(); assert.match(await b.locator('b').innerText(), /Maintenir/i); await p.b('Fermer').click();
+    };
+    const fini = async (p) => { const z = p.locator('#annonce'); await z.waitFor(); await z.waitFor({ state: 'hidden', timeout: 9000 }); };
+    await Promise.all([(async () => { // salle A
+      const n = A.locator('main [data-long]').first(); await n.click(); assert.equal(await A.locator('#calque').isVisible(), false, 'un appui court ouvre le profil');
+      await profil(A, 'Ana'); await A.cap('profil'); await utiliser(A, 'Information', ['Dan']);
+      await A.b('Bloquer').waitFor(); await A.cap('annonce'); await A.reload(); // rechargement pendant l'annonce
+      await fini(A); await A.voir('Résultat dans le profil de Ana'); await profil(A, 'Ana'); await secret(A, /^neutre$/i);
+      await profil(A, 'Ana'); await utiliser(A, 'Interférence', ['Tom']); await secret(A, /violette/i, 'Tom'); assert.equal(await A.locator('#annonce').isVisible(), false);
+      await profil(A, 'Eva'); await utiliser(A, 'Destitution'); await fini(A); await A.voir('Eva est chef');
+      await profil(A, 'Ike'); await utiliser(A, 'Statistique'); await secret(A, /6 verts · 2 violets/i);
+    })().catch((e) => { throw Object.assign(e, { message: 'A : ' + e.message }); }), (async () => { // salle B, en même temps
+      await profil(B, 'Hub'); await utiliser(B, 'Hack', ['Tom'], 'Son rôle'); await B.b('Bloquer').click();
+      await B.voir('Gros bras, touche ton prénom'); await B.cap('bloquer'); await B.locator('#annonce').getByRole('button', { name: 'Tom', exact: true }).click(); await B.voir('ne peut pas bloquer');
+      await B.locator('#annonce').getByRole('button', { name: 'Gil', exact: true }).click(); await B.voir('Bloqué par Gil'); await B.cap('bilan');
+      await profil(B, 'Hub'); await B.voir('Bloquée jusqu\'à la manche suivante'); await B.cap('bloquee'); await B.b('Fermer').click();
+      await profil(B, 'Mia'); await utiliser(B, 'Show us', ['Dom', 'Tom']); await fini(B); await profil(B, 'Tom'); await secret(B, /^neutre$/i);
+      await profil(B, 'Dom'); await secret(B, /violette/i);
+      await profil(B, 'Bea'); await B.locator('.profil').waitFor({ state: 'detached', timeout: 23000 }); // fermeture automatique
+    })().catch((e) => { throw Object.assign(e, { message: 'B : ' + e.message }); })]);
+    await echange(t, 1, 'Ike', 'Mia'); await A.voir('Manche 2 / 3');
+    await profil(B, 'Hub'); await B.locator('#calque article', { hasText: 'Hack' }).getByRole('button').click();
+    assert.equal(await B.locator('#calque').getByRole('button', { name: 'Tom', exact: true }).count(), 0, 'cible déjà protégée'); await B.b('Retour').click(); await B.b('Fermer').click();
+    await profil(B, 'Ike'); await secret(B, /6 verts/i); // les résultats suivent le joueur
   },
   async controles() {
     const t = await ouvrirPartie(false), { A, B, code } = t; await remplir(t, 5);

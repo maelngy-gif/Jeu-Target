@@ -9,7 +9,7 @@ let db, decalage = 0, connecte = false, heureConnue = false;
 const ecouteurs = new Set();
 
 if (configure) {
-  const emulateur = local && !firebaseConfig.databaseURL;
+  const emulateur = local; // jamais la vraie base pendant les tests
   db = getDatabase(initializeApp(emulateur
     ? { projectId: 'demo-targets', databaseURL: 'http://127.0.0.1:9000/?ns=demo-targets-default-rtdb' } : firebaseConfig));
   if (emulateur) connectDatabaseEmulator(db, '127.0.0.1', 9000);

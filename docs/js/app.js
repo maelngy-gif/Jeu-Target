@@ -1,5 +1,6 @@
-import { REGLES, ROLES, EQUIPES } from './config.js';
+import { REGLES, ROLES, EQUIPES, CARTES } from './config.js';
 import * as R from './regles.js';
+import * as A from './actions.js';
 import * as sync from './sync.js';
 
 const $ = (id) => document.getElementById(id);
@@ -88,7 +89,24 @@ const tete = () => `<header class="tete"><span class="salle">SALLE ${place.salle
 
 function joueursSalle() {
   const chef = etat.salles[place.salle].chef;
-  return `<ul class="joueurs">${R.joueursDe(etat, place.salle).map((j) => `<li><span class="nom ${j.id === chef ? 'chef' : ''}">${h(j.nom)}</span></li>`).join('')}</ul>`;
+  const liste = R.joueursDe(etat, place.salle);
+  if (etat.phase === 'inscription') return `<ul class="joueurs">${liste.map((j) => `<li><span class="nom ${j.id === chef ? 'chef' : ''}">${h(j.nom)}</span></li>`).join('')}</ul>`;
+  return `<div class="joueurs">${liste.map((j) => `<button data-long="${j.id}" class="${j.id === chef ? 'chef' : ''}">${h(j.nom)}</button>`).join('')}</div><p class="centre aide">Maintiens ton prénom pour ouvrir ton profil.</p>`;
+}
+
+const liste2 = (ids) => ids.map(nomDe).join(' et ');
+/** Phrase publique sur une action annoncée. */
+function phrase(a) {
+  const sur = a.carte === 'destitution' ? 'pour devenir chef' : `sur ${liste2(a.cibles || [])}`;
+  return `<strong>${nomDe(a.id)}</strong> utilise <strong>${CARTES[a.carte].nom.toUpperCase()}</strong> ${sur}`;
+}
+function bilan() {
+  const b = etat.salles[place.salle].bilan;
+  if (!b) return '';
+  const suite = b.bloqueur ? `<strong>Bloqué par ${nomDe(b.bloqueur)}.</strong>`
+    : b.carte === 'destitution' ? `<strong>${nomDe(b.id)} est chef.</strong>`
+    : b.carte === 'showus' ? `Résultats dans les profils de ${liste2(b.cibles)}.` : `Résultat dans le profil de ${nomDe(b.id)}.`;
+  return `<div class="note bilan"><p>${phrase(b)}.</p><p>${suite}</p></div>`;
 }
 
 const ECRANS = {
@@ -108,14 +126,14 @@ const ECRANS = {
       <div class="pile pousse"><p class="centre">Salle ${la} : ${!elle.tel ? 'pas encore connectée' : elle.pret ? 'prête' : `${R.joueursDe(etat, la).length} inscrits`}</p>
       ${btn('chef', moi.chef ? 'Changer de chef' : 'Désigner le chef', '', liste.length ? '' : 'disabled')}${btn('pret', 'Salle prête', 'fort', moi.chef ? '' : 'disabled')}${btn('quitter', 'Quitter', 'discret')}</div>`;
   },
-  manche: () => `<h2 class="centre">Manche ${etat.manche} / 3</h2><div class="carte"><div class="chrono" id="chrono" role="timer">–:––</div></div>${joueursSalle()}
+  manche: () => `<h2 class="centre">Manche ${etat.manche} / 3</h2><div class="carte"><div class="chrono" id="chrono" role="timer">–:––</div></div>${bilan()}${joueursSalle()}
     <div class="pousse">${btn('chef', 'Changer de chef')}</div>`,
   echange() {
     const moi = etat.salles[place.salle], la = R.autre(place.salle);
     if (moi.choix) return `<h2 class="centre">Échange ${etat.manche} / 3</h2><section class="carte centre"><h2>Choix validé</h2><p>En attente du chef de la salle ${la}…</p><p>Les deux noms seront révélés ensemble.</p></section>`;
     return `<h2 class="centre">Échange ${etat.manche} / 3</h2><section class="carte"><p class="centre"><strong>${nomDe(moi.chef)}</strong>, chef, choisit qui part en salle ${la}.</p>
       ${listeBoutons(R.echangeables(etat, place.salle), 'envoyer')}</section>
-      ${etat.salles[la].choix ? `<p class="centre">La salle ${la} a déjà validé.</p>` : ''}<div class="pousse">${btn('chef', 'Changer de chef')}</div>`;
+      ${etat.salles[la].choix ? `<p class="centre">La salle ${la} a déjà validé.</p>` : ''}<div class="pile pousse">${btn('profils', 'Ouvrir un profil')}${btn('chef', 'Changer de chef')}</div>`;
   },
   deplacement() {
     const { A, B } = etat.echanges['m' + etat.manche], arrive = place.salle === 'A' ? B : A;
@@ -125,18 +143,14 @@ const ECRANS = {
   },
   designation() {
     const mien = etat.verdict.salleTueur === place.salle;
-    const temps = etat.fin ? '<div class="chrono" id="chrono" role="timer"></div>' : '';
-    return `<h2 class="centre">Égalité</h2><section class="carte"><p class="centre">Le <strong>Tueur à gages</strong>, seul et sans concertation, désigne le Diplomate.</p>${temps}
+    return `<h2 class="centre">Égalité</h2><section class="carte"><p class="centre">Le <strong>Tueur à gages</strong>, seul et sans concertation, désigne le Diplomate. S'il a raison, les violets gagnent. Sinon, les verts.</p><div class="chrono" id="chrono" role="timer"></div>
       ${mien ? listeBoutons(R.joueursDe(etat, etat.verdict.salle), 'designer') : `<p class="centre">En attente de la salle ${R.autre(place.salle)}…</p>`}</section>`;
   },
-  indecis: () => `<h2 class="centre">Égalité</h2><div class="note"><p><strong>Règle pas encore décidée.</strong></p><p>Le Tueur à gages n'est pas dans la salle du Diplomate. Mettez-vous d'accord, puis indiquez l'équipe gagnante.</p></div>
-    <div class="pile pousse">${btn('trancher', 'Les verts gagnent', 'vert', 'data-id="vert"')}${btn('trancher', 'Les violets gagnent', 'violet', 'data-id="violet"')}</div>`,
   verdict() {
     const v = etat.verdict, raisons = {
       majorite: `Majorité ${v.gagnant === 'vert' ? 'verte' : 'violette'} dans la salle du Diplomate.`,
       designation: `Égalité. Le Tueur à gages a désigné ${v.designe ? nomDe(v.designe) : ''} : ${v.gagnant === 'violet' ? "c'était le Diplomate." : "ce n'était pas le Diplomate."}`,
-      tueurAbsent: "Égalité, avec le Tueur à gages dans l'autre salle.",
-      tranche: 'Égalité tranchée par les joueurs.',
+      tempsEcoule: "Égalité. Le Tueur à gages n'a désigné personne à temps.",
     };
     return `<div class="embleme ${v.gagnant}" style="height:230px" aria-hidden="true"><i></i></div><h2 class="centre" style="font-size:36px">L'équipe ${EQUIPES[v.gagnant].nom} gagne</h2>
       <section class="carte centre"><p>${raisons[v.raison]}</p><p>Diplomate : <strong>${nomDe(v.diplomate)}</strong>, salle ${v.salle}</p><div class="scores"><div class="vert"><b>${v.verts}</b>verts</div><div class="violet"><b>${v.violets}</b>violets</div></div></section>
@@ -155,8 +169,9 @@ function dessiner() {
   else html = tete() + ECRANS[etat.phase]();
   if (html !== dernier) { $('ecran').innerHTML = html; dernier = html; }
   // Un choix resté ouvert n'a plus de sens si la phase a changé.
-  if (calque?.phase && calque.phase !== etat?.phase) fermer(); else if (calque?.type === 'chef') dessinerCalque();
-  majPresence(); battre();
+  if (calque?.phase && (calque.phase !== etat?.phase || (calque.id && etat.joueurs?.[calque.id]?.salle !== place.salle && VIVANTS.includes(calque.type)))) fermer();
+  else if (VIVANTS.includes(calque?.type)) dessinerCalque();
+  dessinerAnnonce(); majPresence(); battre();
 }
 function majPresence() {
   const p = $('presence'); if (!p || !etat) return;
@@ -165,10 +180,85 @@ function majPresence() {
   p.textContent = `Salle ${la} ${ok ? 'connectée' : etat.salles[la].tel ? 'hors ligne' : 'absente'}`;
 }
 
+// ---------- Profil ----------
+const VIVANTS = ['chef', 'profil', 'jouer', 'profils']; // se redessinent quand la partie change
+const imageCarte = (c) => `<img src="img/cartes/${c}.svg" alt="" draggable="false">`;
+
+function vueProfil() {
+  const { id } = calque, cartes = A.cartesDe(etat, id), enManche = etat.phase === 'manche';
+  const res = Object.entries(etat.joueurs[id].resultats || {}).sort((x, y) => y[1].ordre - x[1].ordre);
+  return `<header class="profil"><p>Profil de</p><h2>${nomDe(id)}</h2></header>
+    ${cartes.length ? `<div class="cartes ${cartes.length === 1 ? 'seule' : ''}">${cartes.map((c) => {
+      const { reste, raison } = A.etatCarte(etat, id, c), k = CARTES[c], jouable = enManche && !raison && !k.auto;
+      return `<article class="${reste ? '' : 'epuisee'}">${imageCarte(c)}<h3>${h(k.nom)}</h3><p class="reste">${reste ? `Reste ${reste}` : raison.startsWith('Bloquée') ? 'Bloquée' : 'Épuisée'}</p><p class="note petit">${h(k.effet)}</p>
+        ${raison ? `<p class="petit">${h(raison)}</p>` : ''}${k.auto ? '' : btn('carte', 'Utiliser', 'fort', `data-id="${c}" ${jouable ? '' : 'disabled'}`)}</article>`;
+    }).join('')}</div>` : '<p class="centre">Aucune carte action.</p>'}
+    ${res.length ? `<h2>Résultats secrets</h2><p>Cache l'écran, puis maintiens pour voir.</p>${res.map(([cle, x]) =>
+      `<button class="secret" data-secret="${cle}"><span>${CARTES[x.carte].nom} · manche ${x.manche}${x.sur ? ` · ${nomDe(x.sur)}` : ''}</span><b>Maintenir</b></button>`).join('')}` : ''}
+    <div class="pousse">${btn('fermer', 'Fermer', 'discret')}</div>`;
+}
+function vueJouer() {
+  const { id, carte, cibles, choix } = calque, k = CARTES[carte];
+  const possibles = A.ciblesPossibles(etat, id, carte), pret = cibles.length === (k.cibles || 0) && (!k.choix || choix);
+  return `<div class="jouer">${imageCarte(carte)}<div><h2>${h(k.nom)}</h2><p>${h(k.effet)}</p></div></div>
+    ${k.cibles ? `<p><strong>${k.cibles === 1 ? 'Choisis un joueur' : `Choisis ${k.cibles} joueurs`}</strong></p>${possibles.length ? `<div class="joueurs">${possibles.map((j) => btn('cible', h(j.nom), cibles.includes(j.id) ? 'choisi' : '', `data-id="${j.id}"`)).join('')}</div>` : '<p>Personne à viser.</p>'}` : ''}
+    ${k.choix ? `<p><strong>Tu veux voir</strong></p><div class="duo">${Object.entries(k.choix).map(([c, t]) => btn('choix', t, choix === c ? 'choisi' : '', `data-id="${c}"`)).join('')}</div>` : ''}
+    <div class="pile pousse">${k.bloquable ? `<p class="centre">L'action sera annoncée à toute la salle.</p>` : ''}${btn('lancer', 'Lancer', 'fort', pret ? '' : 'disabled')}${btn('profil', 'Retour', 'discret')}</div>`;
+}
+/** Le résultat n'est écrit à l'écran que pendant l'appui. */
+function montrerSecret(b) {
+  const x = etat?.joueurs?.[calque?.id]?.resultats?.[b.dataset.secret];
+  if (!x) return;
+  const c = b.querySelector('b');
+  if (x.couleur) { b.classList.add(x.couleur); c.textContent = x.couleur === 'neutre' ? 'Neutre' : EQUIPES[x.couleur].nom; }
+  else if (x.role) c.textContent = ROLES[x.role].nom;
+  else c.textContent = `${x.verts} vert${x.verts > 1 ? 's' : ''} · ${x.violets} violet${x.violets > 1 ? 's' : ''}`;
+}
+function cacherSecrets() {
+  document.querySelectorAll('.secret').forEach((b) => { b.classList.remove('vert', 'violet', 'neutre'); b.querySelector('b').textContent = 'Maintenir'; });
+}
+
+// Appui long sur un prénom, appui maintenu sur un résultat
+let appui = null;
+function relacher() { clearTimeout(appui?.t); appui?.b.classList.remove('appui'); appui = null; cacherSecrets(); }
+document.addEventListener('pointerdown', (ev) => {
+  activite = Date.now(); $('message').hidden = true;
+  const s = ev.target.closest('[data-secret]'), b = ev.target.closest('[data-long]');
+  if (s) montrerSecret(s);
+  if (!b) return;
+  const id = b.dataset.long;
+  b.classList.add('appui');
+  appui = { b, x: ev.clientX, y: ev.clientY, t: setTimeout(() => { relacher(); if (etat?.joueurs?.[id]) ouvrir({ type: 'profil', id }); }, REGLES.profil.appuiLong * 1000) };
+});
+document.addEventListener('pointermove', (ev) => { if (appui && Math.hypot(ev.clientX - appui.x, ev.clientY - appui.y) > 12) relacher(); });
+for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, relacher);
+window.addEventListener('blur', relacher);
+
+// Un profil oublié se referme tout seul
+let activite = Date.now();
+setInterval(() => {
+  if (['profil', 'jouer', 'profils'].includes(calque?.type) && Date.now() - activite > REGLES.profil.fermeture * 1000) fermer();
+}, 500);
+
+// ---------- Annonce d'une action et blocage ----------
+let derniereAnnonce = '';
+function dessinerAnnonce() {
+  const a = place && etat?.salles?.[place.salle]?.tel === tel ? etat.salles[place.salle].action : null, z = $('annonce');
+  let html = '';
+  if (a) {
+    if (calque) fermer();
+    html = `<div>${a.attente
+      ? `<h2 class="centre">Blocage</h2><p class="centre">${phrase(a)}.</p><p class="centre"><strong>Gros bras, touche ton prénom.</strong></p>${listeBoutons(R.joueursDe(etat, place.salle).filter((j) => j.id !== a.id), 'bloqueur')}`
+      : `${imageCarte(a.carte)}<p class="centre grand">${phrase(a)}</p><div class="decompte" id="decompte" role="timer"></div><button data-a="bloquer" class="bloquer pousse">Bloquer</button>`}</div>`;
+  }
+  if (html === derniereAnnonce) return;
+  derniereAnnonce = html; z.innerHTML = html; z.hidden = !html;
+}
+
 // ---------- Fenêtres (inscription, choix, confirmations) ----------
-function ouvrir(c) { calque = { ...c, phase: place && etat ? etat.phase : null }; dessinerCalque(); }
-function fermer() { calque = null; $('calque').hidden = true; $('calque').innerHTML = ''; dernierCalque = ''; }
-let dernierCalque = '';
+function ouvrir(c) { activite = Date.now(); calque = { ...c, phase: place && etat ? etat.phase : null }; dessinerCalque(); }
+function fermer() { calque = null; $('calque').hidden = true; $('calque').innerHTML = ''; dernierCalque = ''; memeVue = ''; }
+let dernierCalque = '', memeVue = '';
 function dessinerCalque() {
   const c = calque, annuler = btn('fermer', 'Annuler', 'discret');
   const vues = {
@@ -179,15 +269,18 @@ function dessinerCalque() {
     fiche: () => `<h2>${nomDe(c.id)}</h2><p>En cas d'erreur, retire ce joueur puis inscris-le de nouveau.</p><div class="pile pousse">${btn('retirer', 'Retirer de la partie')}${annuler}</div>`,
     chef: () => `<h2>${etat.phase === 'inscription' ? 'Qui est le chef ?' : 'Nouveau chef'}</h2>${etat.phase === 'inscription' ? '' : '<p>Après un vote à la majorité ou une démission.</p>'}${listeBoutons(R.joueursDe(etat, place.salle).filter((j) => j.id !== etat.salles[place.salle].chef), 'nommer')}<div class="pousse">${annuler}</div>`,
     envoyer: () => `<h2>Envoyer ${nomDe(c.id)} en salle ${R.autre(place.salle)} ?</h2><p>Ce choix est définitif.</p><div class="pile pousse">${btn('confirmerEnvoi', 'Valider', 'fort')}${annuler}</div>`,
-    designer: () => `<h2>${nomDe(c.id)} est le Diplomate ?</h2><p>Ce choix est définitif et met fin à la partie.</p><div class="pile pousse">${btn('confirmerDesignation', 'Désigner', 'fort')}${annuler}</div>`,
-    trancher: () => `<h2>L'équipe ${EQUIPES[c.id].nom.toLowerCase()} gagne ?</h2><div class="pile pousse">${btn('confirmerTranche', 'Confirmer', 'fort')}${annuler}</div>`,
+    designer: () => `<h2>${nomDe(c.id)} est le Diplomate ?</h2><div class="chrono"></div><p>Ce choix est définitif et met fin à la partie.</p><div class="pile pousse">${btn('confirmerDesignation', 'Désigner', 'fort')}${annuler}</div>`,
+    profils: () => `<h2>Quel profil ?</h2><p>Maintiens ton prénom.</p><div class="joueurs">${R.joueursDe(etat, place.salle).map((j) => `<button data-long="${j.id}">${h(j.nom)}</button>`).join('')}</div><div class="pousse">${annuler}</div>`,
+    profil: vueProfil,
+    jouer: vueJouer,
     quitter: () => `<h2>Quitter la partie ?</h2><p>Vous pourrez revenir avec le code ${h(place.code)}.</p><div class="pile pousse">${btn('sortir', 'Quitter', 'fort')}${annuler}</div>`,
     reprise: () => `<h2>Les deux salles sont déjà prises</h2><p>Ce téléphone en remplace un autre ? Choisissez la salle à reprendre.</p><div class="pile">${btn('reprendre', 'Reprendre la salle A', '', 'data-id="A"')}${btn('reprendre', 'Reprendre la salle B', '', 'data-id="B"')}</div><div class="pousse">${annuler}</div>`,
   };
   const html = `<div>${vues[c.type]()}</div>`;
   if (html === dernierCalque) return;
   dernierCalque = html;
-  $('calque').innerHTML = html; $('calque').hidden = false; $('calque').scrollTop = 0; $('nom')?.focus();
+  const haut = memeVue === c.type ? $('calque').scrollTop : 0; memeVue = c.type;
+  $('calque').innerHTML = html; $('calque').hidden = false; $('calque').scrollTop = haut; $('nom')?.focus();
 }
 
 // ---------- Boutons ----------
@@ -210,8 +303,30 @@ const ACTIONS = {
   arrive: () => { const { manche } = etat; return agir((e) => R.confirmerArrivee(e, { salle: place.salle, manche, maintenant: sync.maintenant() })); },
   designer: (id) => ouvrir({ type: 'designer', id }),
   confirmerDesignation: () => { const { id } = calque; return fermerSi(agir((e) => R.designer(e, { id, salle: place.salle }))); },
-  trancher: (id) => ouvrir({ type: 'trancher', id }),
-  confirmerTranche: () => { const { id } = calque; return fermerSi(agir((e) => R.trancher(e, { gagnant: id }))); },
+  profils: () => ouvrir({ type: 'profils' }),
+  profil: () => ouvrir({ type: 'profil', id: calque.id }),
+  carte(carte) {
+    ouvrir({ type: 'jouer', id: calque.id, carte, cibles: [], choix: null });
+  },
+  cible(id) {
+    const n = CARTES[calque.carte].cibles;
+    calque.cibles = calque.cibles.includes(id) ? calque.cibles.filter((x) => x !== id) : [...calque.cibles, id].slice(-n);
+    dessinerCalque();
+  },
+  choix(choix) { calque.choix = choix; dessinerCalque(); },
+  async lancer() {
+    const { id, carte, cibles, choix } = calque, cle = 'k' + alea(), { salle } = place;
+    if (!await agir((e) => A.jouer(e, { cle, id, carte, cibles, choix, salle, maintenant: sync.maintenant() }))) return;
+    if (CARTES[carte].bloquable) fermer(); else if (calque) ouvrir({ type: 'profil', id });
+  },
+  bloquer() {
+    const a = etat.salles[place.salle].action, { salle } = place;
+    return a && agir((e) => A.demanderBlocage(e, { cle: a.cle, salle, maintenant: sync.maintenant() }));
+  },
+  bloqueur(id) {
+    const a = etat.salles[place.salle].action, { salle } = place;
+    return a && agir((e) => A.bloquer(e, { cle: a.cle, salle, id }));
+  },
   quitter: () => ouvrir({ type: 'quitter' }),
   sortir, fermer,
 };
@@ -228,20 +343,29 @@ document.addEventListener('contextmenu', (ev) => { if (!ev.target.matches('input
 
 // ---------- Chronomètre ----------
 let prochainEssai = 0;
+/** Les fins de compte à rebours sont appliquées une seule fois, même si les deux téléphones les demandent. */
+function auBout(fin, action) {
+  if (sync.maintenant() < fin || Date.now() < prochainEssai || occupe || !sync.estConnecte()) return;
+  prochainEssai = Date.now() + 1000;
+  sync.agir(place.code, action).catch(() => {});
+}
 function battre() {
-  const c = $('chrono');
-  if (!etat?.fin || !sync.heureFiable()) return;
-  let reste = Math.max(0, Math.ceil((etat.fin - sync.maintenant()) / 1000));
-  if (etat.phase === 'manche') reste = Math.min(reste, R.dureeManche(etat, etat.manche)); // écart de quelques ms entre téléphones
-  if (c) {
+  if (!place || !etat?.salles || !sync.heureFiable()) return;
+  const maintenant = sync.maintenant(), a = etat.salles[place.salle].action, { manche, phase } = etat;
+  if (a) {
+    const d = $('decompte');
+    if (d) d.textContent = Math.min(REGLES.blocage.delai, Math.max(0, Math.ceil((a.fin - maintenant) / 1000)));
+    if (etat.salles[place.salle].tel === tel) auBout(a.fin, (e) => A.resoudre(e, { cle: a.cle, salle: place.salle, maintenant: sync.maintenant() }));
+  }
+  if (!etat.fin) return;
+  let reste = Math.max(0, Math.ceil((etat.fin - maintenant) / 1000));
+  reste = Math.min(reste, phase === 'manche' ? R.dureeManche(etat, manche) : REGLES.egalite.dureeReflexion); // écart de quelques ms entre téléphones
+  for (const c of document.querySelectorAll('.chrono')) {
     c.textContent = `${Math.floor(reste / 60)}:${String(reste % 60).padStart(2, '0')}`;
     c.classList.toggle('court', reste <= 10);
   }
-  if (etat.phase === 'manche' && sync.maintenant() >= etat.fin && Date.now() > prochainEssai && sync.estConnecte()) {
-    prochainEssai = Date.now() + 2000;
-    const { manche } = etat;
-    sync.agir(place.code, (e) => R.finirManche(e, { manche, maintenant: sync.maintenant() })).catch(() => {});
-  }
+  if (phase === 'manche') auBout(etat.fin, (e) => R.finirManche(e, { manche, maintenant: sync.maintenant() }));
+  if (phase === 'designation') auBout(etat.fin, (e) => R.finirDesignation(e, { maintenant: sync.maintenant() }));
 }
 setInterval(battre, 200);
 

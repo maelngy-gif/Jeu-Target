@@ -1,11 +1,12 @@
 # TARGETS : le maître du jeu
 
-Version 1 : connexion des deux téléphones, inscription, chronomètre, échanges, verdict.
+Version 2 : connexion des deux téléphones, inscription, chronomètre, profils, cartes actions, blocage, échanges, verdict.
+À venir : sons et animations.
 
 - `docs/` : l'application (c'est ce dossier qui est mis en ligne)
-- `docs/js/config.js` : **toutes les règles réglables** (durées, limites, points à décider)
+- `docs/js/config.js` : **toutes les règles réglables** (durées, rôles, cartes, limites)
 - `docs/js/firebase-config.js` : l'adresse de votre base Firebase
-- `docs/img/destitution.svg` : la carte DESTITUTION
+- `docs/img/cartes/` : les cartes actions
 - `database.rules.json` : les règles de sécurité à coller dans Firebase
 
 ## 1. Créer la base Firebase
